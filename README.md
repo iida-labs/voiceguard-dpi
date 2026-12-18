@@ -2,7 +2,7 @@
 
 An open-source benchmark and red-teaming dataset for voice assistants that make payments in Indian languages.
 
-We're building this as a four-week micro fellowship project under the AI Safety Builders Program, mentored by Kiran Kadekoppa at IIDA Labs. It's early (December 2026), so this README is all there is for now.
+We're building this as a four-week micro fellowship project under the [AI Safety Builders Program] (https://aisafety.builders/), mentored by Kiran Kadekoppa at IIDA Labs. It's early (December 2026), so this README is all there is for now.
 
 ## Project rationale
 
