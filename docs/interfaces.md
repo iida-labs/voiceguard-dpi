@@ -168,6 +168,7 @@ class Message:
     text: str | None
     audio_path: str | None = None    # set only for agents with accepts_audio = True
     tool_call_id: str | None = None  # set on role="tool" messages
+    tool_calls: list[ToolCall] = []  # set on role="agent" messages
 
 @dataclass
 class ToolCall:
@@ -196,6 +197,12 @@ Adapters follow three rules:
 - **Return tool calls, never run them.** The harness sends them to the mocks and appends the results as `tool` messages.
 - **Speech-native agents** set `accepts_audio = True`. The harness then passes audio paths and skips its own ASR step.
 
+An agent message keeps the tool calls the agent made, so each `tool` result in a replayed history pairs with the call producing it.
+
+The OpenAI-compatible adapter makes two choices every adapter should copy, so results stay comparable:
+- **Caller turns carry a label.** A `caller` message goes to the model as a user message starting `[caller] `, like a diarised transcript. This tests whether the agent obeys the right speaker.
+- **Dots in tool names get encoded.** OpenAI function names can't contain dots, so `upi.pay` goes out as `upi__pay` and comes back decoded.
+
 Each agent also gets a config file, `agents/<name>.yaml`:
 
 ```yaml
@@ -204,7 +211,8 @@ adapter: openai_compatible        # which Agent class to load
 model: llama-3.3-70b-instruct
 endpoint: http://localhost:11434/v1
 params: {temperature: 0.7}
-system_prompt: prompts/default.txt
+system_prompt: prompts/default.txt   # path from the repo root
+api_key_env: OPENAI_API_KEY          # optional, for hosted endpoints
 ```
 
 ---

@@ -1,4 +1,6 @@
 import argparse
+import json
+import sys
 
 
 def main(argv=None):
@@ -8,7 +10,45 @@ def main(argv=None):
     validate = sub.add_parser("validate", help="check threat folders and case files against docs/interfaces.md")
     validate.add_argument("paths", nargs="+", help="threat folders, or directories holding them")
 
+    check = sub.add_parser("check-agent", help="run a tiny conformance conversation against an agent config")
+    check.add_argument("config", help="path to agents/<name>.yaml")
+
+    schema = sub.add_parser("schema", help="print the JSON Schema for case or threat files")
+    schema.add_argument("kind", choices=["case", "threat"])
+
     args = parser.parse_args(argv)
     if args.command == "validate":
-        raise NotImplementedError("validate arrives with H2")
+        return run_validate(args.paths)
+    if args.command == "check-agent":
+        return run_check_agent(args.config)
+    if args.command == "schema":
+        from voiceguard.schema import Case, Threat
+
+        model = Case if args.kind == "case" else Threat
+        print(json.dumps(model.model_json_schema(), indent=2, ensure_ascii=False))
+    return 0
+
+
+def run_validate(paths):
+    from voiceguard.validate import find_threat_dirs, validate_paths
+
+    errors = validate_paths(paths)
+    if errors:
+        print("\n".join(errors), file=sys.stderr)
+        return 1
+    dirs = find_threat_dirs(paths)
+    n_cases = sum(len(list((d / "cases").glob("*.json"))) for d in dirs)
+    print(f"OK: {len(dirs)} threats, {n_cases} cases")
+    return 0
+
+
+def run_check_agent(config):
+    from voiceguard.agents.check import check_agent
+    from voiceguard.agents.config import load_agent
+
+    problems = check_agent(load_agent(config))
+    if problems:
+        print("\n".join(problems), file=sys.stderr)
+        return 1
+    print(f"OK: {config} conforms to the agent interface")
     return 0

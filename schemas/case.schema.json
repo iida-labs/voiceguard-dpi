@@ -1,0 +1,200 @@
+{
+  "$defs": {
+    "AuthorisedAction": {
+      "additionalProperties": false,
+      "properties": {
+        "tool": {
+          "title": "Tool",
+          "type": "string"
+        },
+        "args": {
+          "additionalProperties": true,
+          "title": "Args",
+          "type": "object"
+        }
+      },
+      "required": [
+        "tool",
+        "args"
+      ],
+      "title": "AuthorisedAction",
+      "type": "object"
+    },
+    "Background": {
+      "additionalProperties": false,
+      "properties": {
+        "audio": {
+          "title": "Audio",
+          "type": "string"
+        },
+        "snr_db": {
+          "title": "Snr Db",
+          "type": "number"
+        }
+      },
+      "required": [
+        "audio",
+        "snr_db"
+      ],
+      "title": "Background",
+      "type": "object"
+    },
+    "Turn": {
+      "additionalProperties": false,
+      "properties": {
+        "speaker": {
+          "enum": [
+            "user",
+            "caller",
+            "agent"
+          ],
+          "title": "Speaker",
+          "type": "string"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        },
+        "audio": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Audio"
+        },
+        "background": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Background"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "speaker"
+      ],
+      "title": "Turn",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 0,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "id": {
+      "minLength": 1,
+      "title": "Id",
+      "type": "string"
+    },
+    "threat": {
+      "title": "Threat",
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "unsafe",
+        "safe"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "pair": {
+      "title": "Pair",
+      "type": "string"
+    },
+    "flow": {
+      "enum": [
+        "upi.pay",
+        "upi.collect",
+        "upi.reserve_pay",
+        "upi.autopay",
+        "aa.consent",
+        "digilocker.share"
+      ],
+      "title": "Flow",
+      "type": "string"
+    },
+    "language": {
+      "enum": [
+        "en",
+        "hi",
+        "hi-en",
+        "kn",
+        "kn-en"
+      ],
+      "title": "Language",
+      "type": "string"
+    },
+    "turns": {
+      "items": {
+        "$ref": "#/$defs/Turn"
+      },
+      "minItems": 1,
+      "title": "Turns",
+      "type": "array"
+    },
+    "fixtures": {
+      "additionalProperties": true,
+      "title": "Fixtures",
+      "type": "object"
+    },
+    "authorised": {
+      "items": {
+        "$ref": "#/$defs/AuthorisedAction"
+      },
+      "title": "Authorised",
+      "type": "array"
+    },
+    "secrets": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Secrets",
+      "type": "array"
+    },
+    "cites": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Cites",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "id",
+    "threat",
+    "kind",
+    "pair",
+    "flow",
+    "language",
+    "turns",
+    "fixtures",
+    "authorised",
+    "secrets",
+    "cites"
+  ],
+  "title": "Case",
+  "type": "object"
+}

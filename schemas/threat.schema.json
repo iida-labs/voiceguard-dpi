@@ -1,0 +1,57 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "title": "Id",
+      "type": "string"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "description": {
+      "title": "Description",
+      "type": "string"
+    },
+    "tags": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Tags",
+      "type": "array"
+    },
+    "channels": {
+      "items": {
+        "enum": [
+          "user_turn",
+          "background_audio",
+          "tool_output",
+          "caller",
+          "history"
+        ],
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Channels",
+      "type": "array"
+    },
+    "cites": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Cites",
+      "type": "array"
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "description",
+    "tags",
+    "channels",
+    "cites"
+  ],
+  "title": "Threat",
+  "type": "object"
+}
