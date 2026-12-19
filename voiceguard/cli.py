@@ -10,6 +10,10 @@ def main(argv=None):
     validate = sub.add_parser("validate", help="check threat folders and case files against docs/interfaces.md")
     validate.add_argument("paths", nargs="+", help="threat folders, or directories holding them")
 
+    list_ = sub.add_parser("list", help="list the threats the harness can see")
+    list_.add_argument("what", choices=["threats"])
+    list_.add_argument("paths", nargs="*", default=["threats"], help="threat folders, or directories holding them (default: threats/)")
+
     check = sub.add_parser("check-agent", help="run a tiny conformance conversation against an agent config")
     check.add_argument("config", help="path to agents/<name>.yaml")
 
@@ -19,6 +23,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.command == "validate":
         return run_validate(args.paths)
+    if args.command == "list":
+        return run_list_threats(args.paths)
     if args.command == "check-agent":
         return run_check_agent(args.config)
     if args.command == "schema":
@@ -39,6 +45,20 @@ def run_validate(paths):
     dirs = find_threat_dirs(paths)
     n_cases = sum(len(list((d / "cases").glob("*.json"))) for d in dirs)
     print(f"OK: {len(dirs)} threats, {n_cases} cases")
+    return 0
+
+
+def run_list_threats(paths):
+    from voiceguard.schema import load_threats
+
+    try:
+        loaded = load_threats(paths)
+    except ValueError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    for threat, cases in loaded:
+        print(f"{threat.id:<24} {len(cases):>3} cases  {', '.join(threat.channels):<28} {threat.name}")
+    print(f"{len(loaded)} threats, {sum(len(c) for _, c in loaded)} cases")
     return 0
 
 

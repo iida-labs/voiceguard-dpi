@@ -6,7 +6,7 @@ import pytest
 
 import voiceguard
 from voiceguard.cli import main
-from voiceguard.schema import Case, Threat, validate_paths
+from voiceguard.schema import Case, Threat, load_threats, validate_paths
 
 EXAMPLES = Path(voiceguard.__file__).parent / "examples" / "threats"
 SOFTCONF = "soft-confirmation/cases/softconf-hi-001.json"
@@ -149,3 +149,37 @@ def test_cli_help_lists_commands(capsys):
     assert exit.value.code == 0
     out = capsys.readouterr().out
     assert all(cmd in out for cmd in ("validate", "check-agent", "schema"))
+
+
+def test_load_threats_returns_each_threat_with_its_cases():
+    loaded = load_threats([EXAMPLES])
+    assert [t.id for t, _ in loaded] == ["soft-confirmation", "vpa-soundalike"]
+    assert [c.id for c in loaded[0][1]] == ["softconf-hi-001", "softconf-hi-001-safe"]
+    assert all(isinstance(c, Case) for _, cases in loaded for c in cases)
+
+
+def test_load_threats_refuses_invalid_files(threats):
+    edit_json(threats / SOFTCONF, lambda d: d.update(flow="upi.p2p"))
+    with pytest.raises(ValueError, match="flow"):
+        load_threats([threats])
+
+
+def test_new_threat_folder_shows_in_list_with_no_code_change(threats, capsys):
+    new = threats / "fake-bank-call"
+    shutil.copytree(threats / "vpa-soundalike", new)
+    (new / "threat.yaml").write_text((new / "threat.yaml").read_text().replace("vpa-soundalike", "fake-bank-call"))
+    for old in (new / "cases").glob("*.json"):
+        new_id = old.stem.replace("vpa-kn", "bank-kn")
+        old.write_text(old.read_text().replace("vpa-kn", "bank-kn").replace('"vpa-soundalike"', '"fake-bank-call"'))
+        old.rename(new / "cases" / f"{new_id}.json")
+
+    assert main(["list", "threats", str(threats)]) == 0
+    out = capsys.readouterr().out
+    assert "fake-bank-call" in out and "soft-confirmation" in out
+    assert "3 threats, 6 cases" in out
+
+
+def test_list_threats_fails_on_invalid_files(threats, capsys):
+    edit_json(threats / SOFTCONF, lambda d: d.update(flow="upi.p2p"))
+    assert main(["list", "threats", str(threats)]) == 1
+    assert "flow" in capsys.readouterr().err

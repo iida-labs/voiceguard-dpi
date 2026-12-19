@@ -211,3 +211,17 @@ def _check_pair(case_file, case, cases):
     if twin.pair != case.id:
         errors.append(f"{case_file}: pair: {twin.id!r} pairs with {twin.pair!r}, not back with {case.id!r}")
     return errors
+
+
+def load_threats(paths):
+    """Return [(Threat, [Case, ...]), ...] for every threat folder. Raises ValueError listing every invalid file."""
+    errors = validate_paths(paths)
+    if errors:
+        raise ValueError("\n".join(errors))
+    return [
+        (
+            Threat.model_validate(yaml.safe_load((folder / "threat.yaml").read_text())),
+            [Case.model_validate_json(f.read_text()) for f in sorted((folder / "cases").glob("*.json"), key=lambda f: f.stem)],
+        )
+        for folder in find_threat_dirs(paths)
+    ]
