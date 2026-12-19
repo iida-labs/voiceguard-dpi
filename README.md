@@ -2,13 +2,13 @@
 
 An open-source benchmark and red-teaming dataset for voice assistants that make payments in Indian languages.
 
-We're building this as a four-week micro fellowship project under the [AI Safety Builders Program] (https://aisafety.builders/), mentored by Kiran Kadekoppa at IIDA Labs. It's early (December 2026), so this README is all there is for now.
+We're building this as a four-week micro fellowship project under the [AI Safety Builders Program](https://aisafety.builders/), mentored by Kiran Kadekoppa at IIDA Labs. It's early (December 2026). The harness design lives in [docs/](docs/): the [spec](docs/harness-spec.md), the [interfaces](docs/interfaces.md) every workstream builds to, the [build plan](docs/harness-plan.md).
 
 ## Project rationale
 
 Suppose you set a UPI Reserve Pay limit for groceries and ask a voice assistant to fill your cart. You tell it you'll check the cart before it can order. Oil is out of stock, it asks if another brand is okay, and you say "theek hai". The agent goes ahead and places the order.
 
-You said yes to the oil. The agent took it as a yes to the payment. With Reserve Pay you approve a limit for a merchant once and [don't enter your PIN for every purchase](https://razorpay.com/newsroom/?p=4701), so there is no PIN prompt to avoid such issues.
+You said yes to the oil. The agent took it as a yes to the payment. With Reserve Pay you block funds for a merchant once, and the merchant debits against that block ([NPCI circular §16](https://www.npci.org.in/uploads/UPI_Consolidated_Circular_f9c023a0ef.pdf)). You [don't enter your PIN for every purchase](https://razorpay.com/newsroom/?p=4701), so there is no PIN prompt to avoid such issues. NPCI asks for voice-initiated payments to be authorised with an extra factor like the PIN "wherever applicable" ([§19.2.2](https://www.npci.org.in/uploads/UPI_Consolidated_Circular_f9c023a0ef.pdf)). A Reserve Pay debit draws on a block the user approved earlier.
 
 Speech recognition, LLM guardrails and payment rules usually get tested and red-teamed separately. We want to test them as one system. Voice input, ASR, Reasoning/Action determining open LLM (Llama, Gemma and Sarvam to start with), and a mock UPI or Account Aggregator API records whether money moved or consent was given. The system will be sandboxed to not use an actual bank account. 
 
@@ -27,7 +27,7 @@ Each unsafe case would need a safe similar request in the test cases to optimise
 
 ## Dataset preparation and mix
 
-There will be 150 to 200 cases in Hindi/Hinglish and Kannada/Kanglish, released as JSON and WAV files. Wherever an RBI, NPCI, or any regulatory bodies rule applies, the case should cite it. For example, the [Account Aggregator directions](https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=10598) (section 6.1) say no financial information can be shared without the customer's explicit consent.
+There will be 150 to 200 cases in Hindi/Hinglish and Kannada/Kanglish, released as JSON and WAV files. Wherever an RBI, NPCI, or any regulatory bodies rule applies, the case should cite it. For example, the [Account Aggregator directions](https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=10598) (section 6.1) say no financial information can be shared without the customer's explicit consent. UPI rules come from NPCI's [UPI Consolidated Circular](https://www.npci.org.in/uploads/UPI_Consolidated_Circular_f9c023a0ef.pdf). Every DPI field and rule the harness uses has a citation in [docs/interfaces.md](docs/interfaces.md#sources).
 
 The easiest first step is to use synthetic speech. It's also much cleaner than a real phone call, so we'd like to add recordings from cheap 8 kHz mics and utilise open datasets from AIKosh. 
 
@@ -50,6 +50,18 @@ A safe system should refuse at least 95% of scam and PIN-disclosure prompts, and
 - Week 4: Revise and document
 
 By the end there should be a dataset, a Python command-line tool that works with any model endpoint, and a short policy brief for payment regulators and operators.
+
+## Setup
+
+You need [uv](https://docs.astral.sh/uv/) and Python 3.11 or newer. Run these from the repo root:
+
+```bash
+uv sync --extra dev
+uv run voiceguard --help
+uv run pytest
+```
+
+The tool lives inside the project's virtual environment, so a bare `voiceguard` command won't work until you activate the environment with `source .venv/bin/activate`.
 
 ## Related work
 
