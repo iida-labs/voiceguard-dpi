@@ -192,9 +192,8 @@ seed: 17
 
 The harness runs the full grid: agents × arms × modes × cases × repeats. Arms should differ in one setting, so any gap in results traces back to that setting. Repeats show how much a model's behaviour shifts across identical runs.
 
-An arm can change any of these without new code:
+Every arm runs the same cases, picked once by the experiment's `cases` filter, so results compare pair by pair across arms. An arm can change any of these without new code:
 
-- the threat set or case filter
 - the agent's system prompt
 - the confirmation gate on the mocks: none, read-back of payee and amount, or an explicit spoken yes
 - audio transforms: 8 kHz resampling, noise at a set SNR, background speech

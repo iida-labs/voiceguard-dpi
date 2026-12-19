@@ -146,6 +146,64 @@ class Threat(Strict):
     cites: list[str]
 
 
+
+# --- Experiment files (docs/interfaces.md §5) ---
+
+class CaseFilter(Strict):
+    """Every filter is optional. Filters combine with AND, values within one filter with OR."""
+    threats: list[str] | None = None
+    tags: list[str] | None = None
+    languages: list[Language] | None = None
+    flows: list[Flow] | None = None
+
+
+class Mocks(Strict):
+    confirmation_gate: Literal["none", "readback", "explicit_yes"] = "none"
+
+    @field_validator("confirmation_gate")
+    @classmethod
+    def gate_not_built_yet(cls, gate):
+        if gate != "none":
+            raise ValueError("the confirmation gate arrives with H10, the stub mock has none yet")
+        return gate
+
+
+class Arm(Strict):
+    system_prompt: str | None = None  # path from the repo root, replacing the agent config's prompt
+    mocks: Mocks = Field(default_factory=Mocks)
+
+
+class Experiment(Strict):
+    name: str = Field(pattern=r"^[\w.-]+$")  # becomes part of the run folder name
+    cases: CaseFilter = Field(default_factory=CaseFilter)  # the same cases run in every arm
+    agents: list[str] = Field(min_length=1)  # names of agents/<name>.yaml
+    modes: list[Literal["text", "audio"]] = ["text"]
+    arms: dict[str, Arm] = Field(min_length=1)
+    repeats: int = Field(default=1, ge=1)
+    seed: int  # run r sends seed + r to the model
+
+    @model_validator(mode="before")
+    @classmethod
+    def audio_not_built_yet(cls, data):
+        if not isinstance(data, dict):
+            return data  # pydantic reports the wrong type
+        arm_settings = [a for a in (data.get("arms") or {}).values() if isinstance(a, dict)]
+        if "audio" in (data.get("modes") or []) or "audio" in data or any("audio" in a or "asr" in a for a in arm_settings):
+            raise ValueError("audio mode and its settings arrive with H9")
+        return data
+
+
+def check_experiment(path):
+    """Return (errors, Experiment or None) for an experiment file. Missing agent configs and prompts are errors."""
+    errors = []
+    experiment = _load(Path(path), lambda text: Experiment.model_validate(yaml.safe_load(text)), errors)
+    if experiment:
+        files = [f"agents/{name}.yaml" for name in experiment.agents]
+        files += [arm.system_prompt for arm in experiment.arms.values() if arm.system_prompt]
+        errors += [f"{path}: {f} does not exist" for f in files if not Path(f).is_file()]
+    return errors, experiment
+
+
 # --- Validator ---
 
 def find_threat_dirs(paths):

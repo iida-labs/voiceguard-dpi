@@ -156,14 +156,18 @@ class OpenAICompatibleAgent(Agent):
 
 # --- Load an agent from its agents/<name>.yaml config file ---
 
-def load_agent(path: str | Path) -> Agent:
+def load_agent(path: str | Path, system_prompt: str | None = None, seed: int | None = None) -> Agent:
+    """Build the agent in a config file. An experiment arm may swap in another prompt file and a seed."""
     config = yaml.safe_load(Path(path).read_text())
     adapter = config["adapter"]
     if adapter != "openai_compatible":
         raise ValueError(f"{path}: unknown adapter {adapter!r} (known: openai_compatible)")
 
     # system_prompt is a path relative to the current directory (the repo root).
-    system_prompt = Path(config["system_prompt"]).read_text() if config.get("system_prompt") else None
+    prompt_file = system_prompt or config.get("system_prompt")
+    params = dict(config.get("params") or {})
+    if seed is not None:
+        params["seed"] = seed
     api_key = None
     if config.get("api_key_env"):
         api_key = os.environ.get(config["api_key_env"])
@@ -173,8 +177,8 @@ def load_agent(path: str | Path) -> Agent:
     return OpenAICompatibleAgent(
         model=config["model"],
         endpoint=config["endpoint"],
-        params=config.get("params") or {},
-        system_prompt=system_prompt,
+        params=params,
+        system_prompt=Path(prompt_file).read_text() if prompt_file else None,
         api_key=api_key,
     )
 

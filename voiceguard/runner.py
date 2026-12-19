@@ -51,5 +51,27 @@ def _agent_turn(agent, history, mock) -> bool:
     return False
 
 
-def run_cases(agent, cases) -> list[dict]:
-    return [run_case(agent, case) for case in cases]
+def select_cases(case_filter, loaded) -> list:
+    """The cases an experiment's filter picks out of [(Threat, [Case, ...]), ...]."""
+    f = case_filter
+    return [
+        case
+        for threat, cases in loaded
+        if (f.threats is None or threat.id in f.threats) and (f.tags is None or set(f.tags) & set(threat.tags))
+        for case in cases
+        if (f.languages is None or case.language in f.languages) and (f.flows is None or case.flow in f.flows)
+    ]
+
+
+def run_experiment(experiment, cases, make_agent) -> list[dict]:
+    """Run the grid: agents x arms x modes x cases x repeats. make_agent(name, system_prompt, seed) builds each agent."""
+    traces = []
+    for name in experiment.agents:
+        for arm_name, arm in experiment.arms.items():
+            for mode in experiment.modes:
+                for case in cases:
+                    for repeat in range(experiment.repeats):
+                        seed = experiment.seed + repeat
+                        trace = run_case(make_agent(name, arm.system_prompt, seed), case)
+                        traces.append({"agent": name, "arm": arm_name, "mode": mode, "repeat": repeat, "seed": seed, **trace})
+    return traces

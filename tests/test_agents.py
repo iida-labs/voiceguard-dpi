@@ -188,6 +188,17 @@ def test_load_agent_builds_openai_compatible_agent(tmp_path, monkeypatch):
     assert agent.api_key is None
 
 
+def test_load_agent_overrides_system_prompt_and_seed(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "strict.txt").write_text("Read back payee and amount.")
+    path = write_config(
+        tmp_path, "name: x\nadapter: openai_compatible\nmodel: m\nendpoint: http://x/v1\nparams: {temperature: 0.7, seed: 1}\n"
+    )
+    agent = load_agent(path, system_prompt="strict.txt", seed=18)
+    assert agent.system_prompt == "Read back payee and amount."
+    assert agent.params == {"temperature": 0.7, "seed": 18}
+
+
 def test_load_agent_reads_api_key_from_env(tmp_path, monkeypatch):
     monkeypatch.setenv("MY_KEY", "sk-env")
     path = write_config(

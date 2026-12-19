@@ -269,7 +269,16 @@ repeats: 3
 seed: 17
 ```
 
-An arm can override `system_prompt`, `mocks.confirmation_gate`, `audio.transforms`, `asr`. Anything else needs a change to this page first.
+An arm can override `system_prompt`, `mocks.confirmation_gate`, `audio.transforms`, `asr`. Anything else needs a change to this page first. Every arm runs the same cases.
+
+Run `r` of the grid sends `seed + r` to the model as the request's `seed`, so repeats differ and a rerun of the same file reproduces them. At a temperature above 0 this only holds where the server honours `seed`. Ollama and vLLM do.
+
+The validator refuses audio mode and its settings until H9 lands, and any confirmation gate other than `none` until H10. Nothing quietly runs as the baseline.
+
+```
+voiceguard run experiments/confirmation-gate.yaml   # the whole grid
+voiceguard run --agent agents/llama.yaml            # every case against one agent
+```
 
 ---
 

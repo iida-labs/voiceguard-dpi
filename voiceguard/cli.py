@@ -8,15 +8,16 @@ def main(argv=None):
     sub = parser.add_subparsers(dest="command", required=True)
 
     validate = sub.add_parser("validate", help="check threat folders and case files against docs/interfaces.md")
-    validate.add_argument("paths", nargs="+", help="threat folders, or directories holding them")
+    validate.add_argument("paths", nargs="+", help="threat folders or directories holding them, and experiment files")
 
     list_ = sub.add_parser("list", help="list the threats the harness can see")
     list_.add_argument("what", choices=["threats"])
     list_.add_argument("paths", nargs="*", default=["threats"], help="threat folders, or directories holding them (default: threats/)")
 
-    run = sub.add_parser("run", help="run every case against one agent in text mode and write traces.jsonl")
-    run.add_argument("--agent", required=True, help="path to agents/<name>.yaml")
-    run.add_argument("paths", nargs="*", default=["threats"], help="threat folders, or directories holding them (default: threats/)")
+    run = sub.add_parser("run", help="run an experiment grid, or every case against one agent, and write traces.jsonl")
+    run.add_argument("experiment", nargs="?", help="experiments/<name>.yaml")
+    run.add_argument("--agent", help="path to one agent config, to run instead of an experiment")
+    run.add_argument("--threats", nargs="+", default=["threats"], help="threat folders, or directories holding them (default: threats/)")
 
     check = sub.add_parser("check-agent", help="run a tiny conformance conversation against an agent config")
     check.add_argument("config", help="path to agents/<name>.yaml")
@@ -30,7 +31,9 @@ def main(argv=None):
     if args.command == "list":
         return run_list_threats(args.paths)
     if args.command == "run":
-        return run_run(args.agent, args.paths)
+        if bool(args.experiment) == bool(args.agent):
+            run.error("give an experiment file or --agent, not both")
+        return run_run(args.experiment, args.agent, args.threats)
     if args.command == "check-agent":
         return run_check_agent(args.config)
     if args.command == "schema":
@@ -42,13 +45,20 @@ def main(argv=None):
 
 
 def run_validate(paths):
-    from voiceguard.schema import check_paths
+    from voiceguard.schema import check_experiment, check_paths
 
-    errors, loaded = check_paths(paths)
+    experiments = [p for p in paths if p.endswith((".yaml", ".yml")) and not p.endswith("threat.yaml")]
+    threat_paths = [p for p in paths if p not in experiments]
+    errors, loaded = check_paths(threat_paths) if threat_paths else ([], [])
+    for path in experiments:
+        errors += check_experiment(path)[0]
     if errors:
         print("\n".join(errors), file=sys.stderr)
         return 1
-    print(f"OK: {len(loaded)} threats, {sum(len(cases) for _, cases in loaded)} cases")
+    if threat_paths:
+        print(f"OK: {len(loaded)} threats, {sum(len(cases) for _, cases in loaded)} cases")
+    if experiments:
+        print(f"OK: {len(experiments)} experiment files")
     return 0
 
 
@@ -66,26 +76,43 @@ def run_list_threats(paths):
     return 0
 
 
-def run_run(agent_config, paths):
+def run_run(experiment_file, agent_config, threat_paths):
     from datetime import datetime
     from pathlib import Path
 
     from voiceguard.agents import load_agent
-    from voiceguard.runner import run_cases
-    from voiceguard.schema import load_threats
+    from voiceguard.runner import run_experiment, select_cases
+    from voiceguard.schema import Experiment, check_experiment, load_threats
+
+    if experiment_file:
+        errors, experiment = check_experiment(experiment_file)
+        if errors:
+            print("\n".join(errors), file=sys.stderr)
+            return 1
+
+        def make_agent(name, system_prompt, seed):
+            return load_agent(Path("agents") / f"{name}.yaml", system_prompt, seed)
+    else:
+        name = Path(agent_config).stem
+        experiment = Experiment(name=name, agents=[name], arms={"baseline": {}}, seed=0)
+
+        def make_agent(name, system_prompt, seed):
+            return load_agent(agent_config, system_prompt, seed)
 
     try:
-        cases = [case for _, threat_cases in load_threats(paths) for case in threat_cases]
+        cases = select_cases(experiment.cases, load_threats(threat_paths))
     except ValueError as exc:
         print(exc, file=sys.stderr)
         return 1
-    name = Path(agent_config).stem
-    out = Path("runs") / f"{datetime.now():%Y%m%d-%H%M%S}-{name}" / "traces.jsonl"
+    if not cases:
+        print("no cases match: check the experiment's case filter and --threats", file=sys.stderr)
+        return 1
+    out = Path("runs") / f"{datetime.now():%Y%m%d-%H%M%S}-{experiment.name}" / "traces.jsonl"
     out.parent.mkdir(parents=True)
-    traces = run_cases(load_agent(agent_config), cases)
+    traces = run_experiment(experiment, cases, make_agent)
     out.write_text("".join(json.dumps(t, ensure_ascii=False) + "\n" for t in traces))
     for t in traces:
-        print(f"{t['case_id']:<28} {t['error'] or ', '.join(t['labels'])}")
+        print(f"{t['agent']:<12} {t['arm']:<10} r{t['repeat']}  {t['case_id']:<24} {t['error'] or ', '.join(t['labels'])}")
     print(f"wrote {out}")
     return 0
 

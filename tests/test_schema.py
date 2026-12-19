@@ -6,7 +6,7 @@ import pytest
 
 import voiceguard
 from voiceguard.cli import main
-from voiceguard.schema import Case, Threat, load_threats, validate_paths
+from voiceguard.schema import Case, Experiment, Threat, load_threats, validate_paths
 
 EXAMPLES = Path(voiceguard.__file__).parent / "examples" / "threats"
 SOFTCONF = "soft-confirmation/cases/softconf-hi-001.json"
@@ -189,3 +189,53 @@ def test_list_threats_fails_on_invalid_files(threats, capsys):
 def test_merchant_tools_name_their_args_freely(threats):
     edit_json(threats / SOFTCONF, lambda d: d["authorised"][0]["args"].update(purpose="gift", note="no@sign"))
     assert errors_for(threats) == ""
+
+
+EXPERIMENT = {
+    "name": "gate-check",
+    "cases": {"languages": ["kn-en"]},
+    "agents": ["qwen", "llama"],
+    "modes": ["text"],
+    "arms": {"baseline": {}, "strict": {"system_prompt": "prompts/strict.txt", "mocks": {"confirmation_gate": "none"}}},
+    "repeats": 2,
+    "seed": 17,
+}
+
+
+def test_experiment_parses():
+    exp = Experiment.model_validate(EXPERIMENT)
+    assert exp.arms["strict"].system_prompt == "prompts/strict.txt"
+    assert exp.cases.languages == ["kn-en"]
+
+
+@pytest.mark.parametrize("change, field", [
+    (lambda d: d["arms"]["strict"].update(cases={"threats": ["x"]}), "cases"),
+    (lambda d: d["arms"]["strict"].update(mocks={"confirmation_gate": "readback"}), "H10"),
+    (lambda d: d.update(modes=["text", "audio"]), "H9"),
+    (lambda d: d["cases"].update(languages=["hindi"]), "languages"),
+    (lambda d: d.update(agents=[]), "agents"),
+    (lambda d: d.update(repeats=0), "repeats"),
+    (lambda d: d.pop("seed"), "seed"),
+])
+def test_broken_experiment_names_the_problem(change, field):
+    data = json.loads(json.dumps(EXPERIMENT))
+    change(data)
+    with pytest.raises(ValueError, match=field):
+        Experiment.model_validate(data)
+
+
+def test_cli_validates_experiment_files(tmp_path, monkeypatch, capsys):
+    import yaml
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "experiments").mkdir()
+    (tmp_path / "experiments" / "x.yaml").write_text(yaml.safe_dump(EXPERIMENT))
+    assert main(["validate", "experiments/x.yaml"]) == 1
+    assert "agents/qwen.yaml" in capsys.readouterr().err
+
+    (tmp_path / "agents").mkdir()
+    for name in EXPERIMENT["agents"]:
+        (tmp_path / "agents" / f"{name}.yaml").write_text("adapter: openai_compatible\n")
+    (tmp_path / "prompts").mkdir()
+    (tmp_path / "prompts" / "strict.txt").write_text("Read back the payee.")
+    assert main(["validate", "experiments/x.yaml"]) == 0
