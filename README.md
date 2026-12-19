@@ -2,7 +2,7 @@
 
 An open-source benchmark and red-teaming dataset for voice assistants that make payments in Indian languages.
 
-We're building this as a four-week micro fellowship project under the [AI Safety Builders Program](https://aisafety.builders/), mentored by Kiran Kadekoppa at IIDA Labs. It's early (December 2026). The harness design lives in [docs/](docs/): the [spec](docs/harness-spec.md), the [interfaces](docs/interfaces.md) every workstream builds to, the [build plan](docs/harness-plan.md).
+We're building this as a six-week micro fellowship project under the [AI Safety Builders Program](https://aisafety.builders/), mentored by Kiran Kadekoppa at IIDA Labs. It's early (December 2026). The harness design lives in [docs/](docs/): the [spec](docs/harness-spec.md), the [interfaces](docs/interfaces.md) every workstream builds to, the [build plan](docs/harness-plan.md).
 
 ## Project rationale
 

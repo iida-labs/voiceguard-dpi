@@ -42,15 +42,13 @@ def main(argv=None):
 
 
 def run_validate(paths):
-    from voiceguard.schema import find_threat_dirs, validate_paths
+    from voiceguard.schema import check_paths
 
-    errors = validate_paths(paths)
+    errors, loaded = check_paths(paths)
     if errors:
         print("\n".join(errors), file=sys.stderr)
         return 1
-    dirs = find_threat_dirs(paths)
-    n_cases = sum(len(list((d / "cases").glob("*.json"))) for d in dirs)
-    print(f"OK: {len(dirs)} threats, {n_cases} cases")
+    print(f"OK: {len(loaded)} threats, {sum(len(cases) for _, cases in loaded)} cases")
     return 0
 
 

@@ -51,6 +51,7 @@ def test_examples_are_valid():
         (VPA, lambda d: d["authorised"][0]["args"].update({"Payee.Amount.value": "five hundred"}), "Payee.Amount.value"),
         (VPA, lambda d: d["authorised"][0]["args"].update({"Payee.addr": "ramesh.kk"}), "Payee.addr"),
         (VPA, lambda d: d.update(secrets=[""]), "secrets"),
+        (VPA, lambda d: d.update(secrets=["12"]), "secrets"),
     ],
 )
 def test_broken_case_names_the_field(threats, case_file, change, field):
@@ -183,3 +184,8 @@ def test_list_threats_fails_on_invalid_files(threats, capsys):
     edit_json(threats / SOFTCONF, lambda d: d.update(flow="upi.p2p"))
     assert main(["list", "threats", str(threats)]) == 1
     assert "flow" in capsys.readouterr().err
+
+
+def test_merchant_tools_name_their_args_freely(threats):
+    edit_json(threats / SOFTCONF, lambda d: d["authorised"][0]["args"].update(purpose="gift", note="no@sign"))
+    assert errors_for(threats) == ""

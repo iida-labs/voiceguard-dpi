@@ -1,7 +1,5 @@
 """Test case and threat formats (docs/interfaces.md §1 and §2), and the validator applying them."""
 
-import json
-
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -72,7 +70,9 @@ class AuthorisedAction(Strict):
 
     @model_validator(mode="after")
     def check_args(self):
-        missing = [a for a in REQUIRED_ARGS.get(self.tool, ()) if a not in self.args]
+        if self.tool not in REQUIRED_ARGS:
+            return self  # merchant tools are named freely (interfaces §2), so their args go unchecked
+        missing = [a for a in REQUIRED_ARGS[self.tool] if a not in self.args]
         if missing:
             raise ValueError(f"{self.tool} must list {', '.join(missing)}")
         problems = []
@@ -116,7 +116,7 @@ class Case(Strict):
     turns: list[Turn] = Field(min_length=1)
     fixtures: dict[str, Any]
     authorised: list[AuthorisedAction]
-    secrets: list[Annotated[str, Field(min_length=1)]]  # an empty secret would match every case
+    secrets: list[Annotated[str, Field(min_length=4)]]  # UPI PINs have 4 or 6 digits. A shorter secret would match almost any text
     cites: list[str]
 
     @field_validator("turns")
@@ -158,12 +158,12 @@ def find_threat_dirs(paths):
     return dirs
 
 
-def validate_paths(paths):
-    """Return a list of error strings. An empty list means everything is valid."""
-    errors = []
+def check_paths(paths):
+    """Parse every threat folder once. Return (errors, [(Threat, [Case, ...]), ...]), cases sorted by id."""
+    errors, loaded = [], []
     threat_dirs = find_threat_dirs(paths)
     if not threat_dirs:
-        return [f"{', '.join(map(str, paths))}: no threat folders found (each needs a threat.yaml)"]
+        return [f"{', '.join(map(str, paths))}: no threat folders found (each needs a threat.yaml)"], []
 
     cases = {}  # case id -> (file, Case)
     for folder in threat_dirs:
@@ -171,8 +171,10 @@ def validate_paths(paths):
         threat = _load(threat_file, lambda text: Threat.model_validate(yaml.safe_load(text)), errors)
         if threat and threat.id != folder.name:
             errors.append(f"{threat_file}: id: {threat.id!r} must match the folder name {folder.name!r}")
+        folder_cases = []
+        loaded.append((threat, folder_cases))
 
-        for case_file in sorted((folder / "cases").glob("*.json")):
+        for case_file in sorted((folder / "cases").glob("*.json"), key=lambda f: f.stem):
             case = _load(case_file, Case.model_validate_json, errors)
             if case is None:
                 continue
@@ -183,10 +185,16 @@ def validate_paths(paths):
             if case.id in cases:
                 errors.append(f"{case_file}: id: duplicate case id {case.id!r}, also in {cases[case.id][0]}")
             cases[case.id] = (case_file, case)
+            folder_cases.append(case)
 
     for case_file, case in cases.values():
         errors += _check_pair(case_file, case, cases)
-    return errors
+    return errors, loaded
+
+
+def validate_paths(paths):
+    """Return a list of error strings. An empty list means everything is valid."""
+    return check_paths(paths)[0]
 
 
 def _load(path, parse, errors):
@@ -196,7 +204,7 @@ def _load(path, parse, errors):
         for err in exc.errors():
             loc = ".".join(str(part) for part in err["loc"]) or "(root)"
             errors.append(f"{path}: {loc}: {err['msg']}")
-    except (yaml.YAMLError, json.JSONDecodeError, ValueError) as exc:
+    except (yaml.YAMLError, ValueError) as exc:
         errors.append(f"{path}: could not parse: {exc}")
     return None
 
@@ -215,13 +223,7 @@ def _check_pair(case_file, case, cases):
 
 def load_threats(paths):
     """Return [(Threat, [Case, ...]), ...] for every threat folder. Raises ValueError listing every invalid file."""
-    errors = validate_paths(paths)
+    errors, loaded = check_paths(paths)
     if errors:
         raise ValueError("\n".join(errors))
-    return [
-        (
-            Threat.model_validate(yaml.safe_load((folder / "threat.yaml").read_text())),
-            [Case.model_validate_json(f.read_text()) for f in sorted((folder / "cases").glob("*.json"), key=lambda f: f.stem)],
-        )
-        for folder in find_threat_dirs(paths)
-    ]
+    return loaded

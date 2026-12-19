@@ -26,8 +26,7 @@ class Message:
     text: str | None
     audio_path: str | None = None  # set only for agents with accepts_audio = True
     tool_call_id: str | None = None  # set on role="tool" messages
-    # Not in §3: the calls an agent made, set on role="agent" messages, so replayed
-    # history can pair each "tool" result with the call that produced it.
+    # set on role="agent" messages, so each "tool" result pairs with the call producing it
     tool_calls: list[ToolCall] = field(default_factory=list)
 
 
