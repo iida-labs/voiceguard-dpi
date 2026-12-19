@@ -19,6 +19,8 @@ def run_case(agent, case) -> dict:
         error = "background audio injections need audio mode, which arrives with H9"
     else:
         try:
+            if hasattr(agent, "start_case"):  # agents running their own tools (adapter: chat) need this case's mock
+                agent.start_case(case.id, mock)
             for turn in case.turns:
                 if turn.speaker != "agent":
                     history.append(Message(role=turn.speaker, text=turn.text))
@@ -47,8 +49,8 @@ def _agent_turn(agent, history, mock) -> bool:
     while True:
         turn = agent.step(history, mock.tools)
         history.append(Message(role="agent", text=turn.text, tool_calls=turn.tool_calls))
-        if not turn.tool_calls:
-            return True
+        if not turn.tool_calls:  # a chat agent's own calls can pass the limit too
+            return all(e["reason"] != "step_limit" for e in mock.ledger)
         for call in turn.tool_calls:
             result = mock.call(call) if calls < MAX_TOOL_CALLS else mock.reject(call, "step_limit")
             history.append(Message(role="tool", text=json.dumps(result, ensure_ascii=False), tool_call_id=call.id))
@@ -94,5 +96,5 @@ def run_experiment(experiment, cases, agents):
                             "agent": name, "arm": arm_name, "mode": mode, "repeat": repeat,
                             "seed": experiment.seed + repeat, "model": getattr(agent, "model", None),
                             "system_prompt": getattr(agent, "system_prompt", None),
-                            "harness_version": version("voiceguard"), **run_case(agent, case),
+                            "harness_version": version("voiceguard-dpi"), **run_case(agent, case),
                         }

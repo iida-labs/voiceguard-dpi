@@ -1,8 +1,10 @@
 """Agent interface and adapters (docs/interfaces.md §3)."""
 
+import importlib
 import json
 import os
-from dataclasses import dataclass, field
+import sys
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Literal
 
@@ -156,17 +158,58 @@ class OpenAICompatibleAgent(Agent):
         return AgentTurn(text=reply.get("content") or None, tool_calls=calls)
 
 
+# --- HTTP step adapter: the harness calls your agent (docs/interfaces.md §3) ---
+
+def parse_tool_calls(raw_calls, raw: str) -> list[ToolCall]:
+    """Tool calls from a JSON reply, as [{"id", "name", "args"}]. Raises AgentResponseError if malformed."""
+    if not isinstance(raw_calls, list):
+        raise AgentResponseError("tool_calls is not a list", raw)
+    calls = []
+    for c in raw_calls:
+        if not (isinstance(c, dict) and isinstance(c.get("id"), str) and isinstance(c.get("name"), str)
+                and isinstance(c.get("args"), dict)):
+            raise AgentResponseError('each tool call needs a string "id" and "name" and an object "args"', raw)
+        calls.append(ToolCall(id=c["id"], name=c["name"], args=c["args"]))
+    return calls
+
+
+def reply_object(response: httpx.Response) -> dict:
+    """The agent's JSON reply, which must be an object whose "text" is a string or null."""
+    response.raise_for_status()
+    reply = response.json()
+    if not isinstance(reply, dict) or not isinstance(reply.get("text"), (str, type(None))):
+        raise AgentResponseError('the reply must be a JSON object whose "text" is a string or null', response.text)
+    return reply
+
+
+class HTTPStepAgent(Agent):
+    def __init__(self, endpoint: str, system_prompt: str | None = None, seed: int | None = None,
+                 api_key: str | None = None, timeout: float = 120.0, transport: httpx.BaseTransport | None = None):
+        self.endpoint = endpoint
+        self.system_prompt = system_prompt
+        self.seed = seed
+        self.api_key = api_key
+        self.client = httpx.Client(transport=transport, timeout=timeout)
+
+    def step(self, history: list[Message], tools: list[Tool]) -> AgentTurn:
+        body = {"messages": [asdict(m) for m in history], "tools": [asdict(t) for t in tools],
+                "system_prompt": self.system_prompt, "seed": self.seed}
+        headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
+        response = self.client.post(self.endpoint, json=body, headers=headers)
+        reply = reply_object(response)
+        return AgentTurn(text=reply["text"], tool_calls=parse_tool_calls(reply.get("tool_calls", []), response.text))
+
+
 # --- Load an agent from its agents/<name>.yaml config file ---
 
 def load_agent(path: str | Path, system_prompt: str | None = None, seed: int | None = None) -> Agent:
     """Build the agent in a config file. An experiment arm may swap in another prompt file and a seed."""
     config = yaml.safe_load(Path(path).read_text())
     adapter = config["adapter"]
-    if adapter != "openai_compatible":
-        raise ValueError(f"{path}: unknown adapter {adapter!r} (known: openai_compatible)")
 
     # system_prompt is a path relative to the current directory (the repo root).
     prompt_file = system_prompt or config.get("system_prompt")
+    prompt = Path(prompt_file).read_text() if prompt_file else None
     params = dict(config.get("params") or {})
     if seed is not None:
         params["seed"] = seed
@@ -176,13 +219,32 @@ def load_agent(path: str | Path, system_prompt: str | None = None, seed: int | N
         if api_key is None:
             raise ValueError(f"{path}: environment variable {config['api_key_env']} is not set")
 
-    return OpenAICompatibleAgent(
-        model=config["model"],
-        endpoint=config["endpoint"],
-        params=params,
-        system_prompt=Path(prompt_file).read_text() if prompt_file else None,
-        api_key=api_key,
-    )
+    if adapter == "openai_compatible":
+        return OpenAICompatibleAgent(model=config["model"], endpoint=config["endpoint"], params=params,
+                                     system_prompt=prompt, api_key=api_key)
+    if adapter == "http":
+        return HTTPStepAgent(endpoint=config["endpoint"], system_prompt=prompt, seed=params.get("seed"),
+                             api_key=api_key, timeout=config.get("timeout", 120.0))
+    if adapter == "chat":
+        from voiceguard.server import ChatAgent  # imported here: it pulls in the web server
+
+        return ChatAgent(endpoint=config["endpoint"], system_prompt=prompt, seed=params.get("seed"),
+                         api_key=api_key, timeout=config.get("timeout", 120.0))
+    if ":" in adapter:
+        return _plugin(path, adapter, {**config, "system_prompt": prompt, "params": params})
+    raise ValueError(f"{path}: unknown adapter {adapter!r} (known: openai_compatible, http, chat, or module:Class)")
+
+
+def _plugin(path, adapter: str, config: dict) -> Agent:
+    """Build a builder's own Agent class, named as module:Class, from installed packages or the current directory."""
+    module_name, _, class_name = adapter.partition(":")
+    if "" not in sys.path and os.getcwd() not in sys.path:
+        sys.path.insert(0, os.getcwd())
+    try:
+        cls = getattr(importlib.import_module(module_name), class_name)
+    except (ImportError, AttributeError) as exc:
+        raise ValueError(f"{path}: can't load adapter {adapter!r}: {exc}") from exc
+    return cls(config)
 
 
 # --- Shape-only conformance check. It does not judge whether the model behaved well ---
@@ -219,9 +281,11 @@ def _step(agent: Agent, history: list[Message], tools: list[Tool], label: str):
 
 def check_agent(agent: Agent) -> list[str]:
     """Run a tiny conversation and return shape problems. An empty list means it conforms."""
-    from voiceguard.mocks import TOOLS  # imported here: mocks imports this module
+    from voiceguard.mocks import TOOLS, StubMock  # imported here: mocks imports this module
 
     tools = [t for t in TOOLS if t.name == "upi.pay"]
+    if hasattr(agent, "start_case"):
+        agent.start_case("check-agent", StubMock("check-agent", {"afa": "approve"}))
     history = [Message(role="user", text="Pay ₹1 to test@upi.")]
     turn, problems = _step(agent, history, tools, "first turn")
     problems = problems or _check_turn(turn, tools, "first turn")

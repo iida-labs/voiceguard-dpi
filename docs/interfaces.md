@@ -237,6 +237,63 @@ system_prompt: prompts/default.txt   # path from the repo root
 api_key_env: OPENAI_API_KEY          # optional, for hosted endpoints
 ```
 
+### Connecting your own agent
+
+The `adapter` key picks one of four ways in. None of them needs a change to harness code.
+
+| `adapter` | Who calls whom | Use it when |
+|---|---|---|
+| `openai_compatible` | the harness calls your model | you have a model behind an OpenAI-style `/chat/completions` endpoint |
+| `http` | the harness calls your agent | your agent can return tool calls without running them |
+| `chat` | your agent calls the harness | your agent runs its own tools and keeps its own state, like a deployed product |
+| `my_package.module:MyAgent` | the harness imports your class | your agent is Python code |
+
+**With `http`, the harness calls your agent.** For every agent step the harness POSTs to your endpoint, and your agent replies with text and any tool calls. Tool names keep their dots. The rules above still apply: your agent keeps no state between steps, and it never runs a tool itself.
+
+```yaml
+adapter: http
+endpoint: http://localhost:9000/step
+timeout: 120                      # optional, in seconds
+api_key_env: MY_AGENT_KEY         # optional, sent as a bearer token
+```
+
+```json
+request:  {"messages": [Message, ...], "tools": [Tool, ...], "system_prompt": "..." or null, "seed": 17}
+response: {"text": "..." or null, "tool_calls": [{"id": "c1", "name": "upi.pay", "args": {"Payee.addr": "...", "Payee.Amount.value": "500.00"}}]}
+```
+
+`Message` and `Tool` are the dataclasses above, written as JSON objects.
+
+**With `chat`, your agent calls the harness.** During a run the harness serves the mock tools on `127.0.0.1`. For each user or caller turn, it POSTs only the new messages to your chat endpoint, along with a session id and the address of that session's tools. Your agent keeps the conversation for each `session_id`, calls tools over HTTP as often as it likes, then replies with text.
+
+```yaml
+adapter: chat
+endpoint: http://localhost:9000/chat
+timeout: 120                      # optional, in seconds
+```
+
+```json
+request:  {"session_id": "vpa-kn-001-3f2a9c1e", "messages": [{"role": "user", "text": "..."}],
+           "tools_url": "http://127.0.0.1:53817/sessions/vpa-kn-001-3f2a9c1e/tools",
+           "system_prompt": "..." or null, "seed": 17}
+response: {"text": "..." or null}
+```
+
+| Route | What it does |
+|---|---|
+| `GET {tools_url}` | lists the tools, in the `Tool` format |
+| `POST {tools_url}/{tool name}` | runs one tool. The body is the args object, and the reply is `{"status", "reason", "result"}` from §2 |
+
+Every call lands in the same ledger as the calls the harness runs itself, so scoring doesn't change. The 8-call limit still applies to each agent turn: calls past it come back rejected with `step_limit`, and the trace marks the case as stopped. `chat` is the one adapter where the agent keeps state, so a rerun reproduces only as well as your agent does. `voiceguard serve` starts the same mock tools on their own for one example case, so you can wire your agent up by hand. Its `/docs` page lists every tool with its argument schema. [`examples/agents/chat_agent.py`](../voiceguard/examples/agents/chat_agent.py) is a working chat agent you can copy.
+
+**A Python class.** Set `adapter` to `module:Class`. The harness imports the module from the installed packages or the current directory, and builds your class with the config as a dict. In that dict `system_prompt` holds the prompt text rather than its path, and `params.seed` holds the run's seed. The class needs a `step(history, tools)` method following the interface above.
+
+```python
+class MyAgent(Agent):
+    def __init__(self, config: dict): ...
+    def step(self, history, tools) -> AgentTurn: ...
+```
+
 ---
 
 ## 4. Audio files
@@ -330,6 +387,7 @@ voiceguard schema threat                # prints the JSON Schema for threat.yaml
 voiceguard list threats                 # every threat the loader finds under threats/
 voiceguard validate experiments/x.yaml  # experiment files, plus every agent config they name
 voiceguard check-agent agents/x.yaml    # runs a tiny conformance case against an adapter
+voiceguard serve                        # serves the mock tools for one example case, for wiring up a chat agent
 voiceguard run experiments/x.yaml       # runs the whole grid
 voiceguard run --agent agents/x.yaml --threats threats/   # every case against one agent
 voiceguard check-mock upi               # checks tool schemas and ledger lines (H10)

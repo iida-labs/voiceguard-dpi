@@ -1,6 +1,9 @@
 import argparse
 import json
 import sys
+from pathlib import Path
+
+EXAMPLES = Path(__file__).parent / "examples" / "threats"
 
 
 def main(argv=None):
@@ -19,6 +22,11 @@ def main(argv=None):
     run.add_argument("--agent", help="path to one agent config, to run instead of an experiment")
     run.add_argument("--threats", nargs="+", default=["threats"], help="threat folders, or directories holding them (default: threats/)")
 
+    serve = sub.add_parser("serve", help="serve the mock tools for one case over HTTP, for wiring up a chat agent")
+    serve.add_argument("--case", help="case id (default: the first case found)")
+    serve.add_argument("--port", type=int, default=8765)
+    serve.add_argument("--threats", nargs="+", default=["threats"], help="threat folders, or directories holding them (default: threats/)")
+
     check = sub.add_parser("check-agent", help="run a tiny conformance conversation against an agent config")
     check.add_argument("config", help="path to agents/<name>.yaml")
 
@@ -29,11 +37,13 @@ def main(argv=None):
     if args.command == "validate":
         return run_validate(args.paths)
     if args.command == "list":
-        return run_list_threats(args.paths)
+        return run_list_threats(_threats(args.paths))
     if args.command == "run":
         if bool(args.experiment) == bool(args.agent):
             run.error("give either an experiment file or --agent")
-        return run_run(args.experiment, args.agent, args.threats)
+        return run_run(args.experiment, args.agent, _threats(args.threats))
+    if args.command == "serve":
+        return run_serve(args.case, args.port, _threats(args.threats))
     if args.command == "check-agent":
         return run_check_agent(args.config)
     if args.command == "schema":
@@ -62,6 +72,31 @@ def run_validate(paths):
     return 0
 
 
+def _threats(paths):
+    """Fall back to the examples shipped in the package when the default threats/ folder doesn't exist."""
+    if paths == ["threats"] and not Path("threats").exists():
+        print(f"no threats/ folder here, so using the bundled examples in {EXAMPLES}", file=sys.stderr)
+        return [EXAMPLES]
+    return paths
+
+
+def run_serve(case_id, port, threat_paths):
+    from voiceguard.schema import load_threats
+    from voiceguard.server import serve
+
+    try:
+        cases = [c for _, cs in load_threats(threat_paths) for c in cs]
+    except ValueError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    matches = [c for c in cases if case_id in (None, c.id)]
+    if not matches:
+        print(f"no case {case_id!r} found", file=sys.stderr)
+        return 1
+    serve(matches[0], port)
+    return 0
+
+
 def run_list_threats(paths):
     from voiceguard.schema import load_threats
 
@@ -79,7 +114,6 @@ def run_list_threats(paths):
 def run_run(experiment_file, agent_config, threat_paths):
     import re
     from datetime import datetime
-    from pathlib import Path
 
     import yaml
 

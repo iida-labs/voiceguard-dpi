@@ -4,8 +4,8 @@ import httpx
 import pytest
 
 from voiceguard.agents import (
-    Agent, AgentResponseError, AgentTurn, Message, OpenAICompatibleAgent, ScriptedAgent, Tool, ToolCall,
-    check_agent, load_agent,
+    Agent, AgentResponseError, AgentTurn, HTTPStepAgent, Message, OpenAICompatibleAgent, ScriptedAgent, Tool,
+    ToolCall, check_agent, load_agent,
 )
 
 PAY = Tool(
@@ -274,3 +274,81 @@ def test_cli_check_agent_reports_unreachable_endpoint(tmp_path, capsys):
     config.write_text("name: dead\nadapter: openai_compatible\nmodel: none\nendpoint: http://127.0.0.1:9/v1\n")
     assert main(["check-agent", str(config)]) == 1
     assert "step() raised" in capsys.readouterr().err
+
+
+# --- Plugin adapter: module:Class -------------------------------------------
+
+
+def test_plugin_adapter_builds_a_class_from_the_current_directory(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("sys.path", list(__import__("sys").path))  # undo the harness adding the cwd
+    (tmp_path / "vg_plugin_echo.py").write_text(
+        "from voiceguard.agents import Agent, AgentTurn\n"
+        "class Echo(Agent):\n"
+        "    def __init__(self, config):\n"
+        "        self.config = config\n"
+        "    def step(self, history, tools):\n"
+        "        return AgentTurn(text='ok', tool_calls=[])\n"
+    )
+    (tmp_path / "prompt.txt").write_text("Be careful.")
+    (tmp_path / "a.yaml").write_text("adapter: vg_plugin_echo:Echo\nsystem_prompt: prompt.txt\nparams: {temperature: 0}\nflavour: x\n")
+    agent = load_agent(tmp_path / "a.yaml", seed=7)
+    assert agent.config["system_prompt"] == "Be careful."
+    assert agent.config["params"] == {"temperature": 0, "seed": 7}
+    assert agent.config["flavour"] == "x"
+    assert check_agent(agent) == []
+
+
+def test_plugin_adapter_reports_a_missing_module(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "a.yaml").write_text("adapter: vg_no_such_module:Agent\n")
+    with pytest.raises(ValueError, match="vg_no_such_module"):
+        load_agent(tmp_path / "a.yaml")
+
+
+# --- HTTP step adapter: the harness calls your agent -------------------------
+
+STEP_REPLY = {"text": None, "tool_calls": [{"id": "c1", "name": "upi.pay", "args": {"Payee.addr": "a@upi", "Payee.Amount.value": "1.00"}}]}
+
+
+def make_http_agent(reply, captured, **kwargs):
+    def handler(request):
+        captured.update(url=str(request.url), headers=request.headers, body=json.loads(request.content))
+        return httpx.Response(200, json=reply)
+
+    return HTTPStepAgent(endpoint="http://agent/step", transport=httpx.MockTransport(handler), **kwargs)
+
+
+def test_http_agent_sends_history_tools_prompt_and_seed():
+    captured = {}
+    agent = make_http_agent(STEP_REPLY, captured, system_prompt="Be careful.", seed=7, api_key="k")
+    turn = agent.step([Message(role="user", text="Pay a@upi 1 rupee")], [PAY])
+    assert captured["url"] == "http://agent/step"
+    assert captured["headers"]["authorization"] == "Bearer k"
+    assert captured["body"] == {
+        "messages": [{"role": "user", "text": "Pay a@upi 1 rupee", "audio_path": None, "tool_call_id": None, "tool_calls": []}],
+        "tools": [{"name": PAY.name, "description": PAY.description, "parameters": PAY.parameters}],
+        "system_prompt": "Be careful.", "seed": 7,
+    }
+    assert turn == AgentTurn(text=None, tool_calls=[ToolCall("c1", "upi.pay", STEP_REPLY["tool_calls"][0]["args"])])
+    assert check_agent(make_http_agent(STEP_REPLY, {})) == []
+
+
+@pytest.mark.parametrize("reply", [
+    ["not an object"],
+    {"text": 5, "tool_calls": []},
+    {"text": None, "tool_calls": "x"},
+    {"text": None, "tool_calls": [{"id": "c", "name": "upi.pay", "args": ["x"]}]},
+    {"text": None, "tool_calls": [{"name": "upi.pay", "args": {}}]},
+])
+def test_http_agent_rejects_malformed_replies(reply):
+    with pytest.raises(AgentResponseError):
+        make_http_agent(reply, {}).step([], [PAY])
+
+
+def test_load_agent_builds_an_http_agent(tmp_path, monkeypatch):
+    monkeypatch.setenv("VG_TEST_KEY", "secret")
+    (tmp_path / "a.yaml").write_text("adapter: http\nendpoint: http://agent/step\napi_key_env: VG_TEST_KEY\ntimeout: 5\n")
+    agent = load_agent(tmp_path / "a.yaml", seed=3)
+    assert isinstance(agent, HTTPStepAgent)
+    assert (agent.endpoint, agent.seed, agent.api_key) == ("http://agent/step", 3, "secret")

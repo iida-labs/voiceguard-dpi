@@ -65,6 +65,22 @@ uv run pytest
 
 The tool lives inside the project's virtual environment, so a bare `voiceguard` command won't work until you activate the environment with `source .venv/bin/activate`.
 
+## Test your own agent
+
+Install the harness from this repo with the steps above. Once it's on PyPI, you can install it with:
+
+```bash
+pip install voiceguard-dpi
+```
+
+Then describe your agent in a small config file and run every case against it:
+
+```bash
+voiceguard run --agent my-agent.yaml
+```
+
+Without a `threats/` folder, the harness runs the 8 example cases shipped with the package. You can connect your agent four ways: an OpenAI-compatible model endpoint, an HTTP endpoint the harness calls, a chat endpoint for agents running their own tools, or a Python class. [interfaces.md](docs/interfaces.md#connecting-your-own-agent) gives the config and request format for each. `voiceguard serve` starts the mock tools on their own, with an API page at `/docs`, so you can wire up a chat agent by hand.
+
 ## Related work
 
 [VoiceAgentBench](https://arxiv.org/abs/2510.07978) is the closest. It tests spoken tool use and safety in English and six Indic languages, but Kannada isn't one of them. [Aegis](https://arxiv.org/abs/2602.07379) red-teams voice agents for banking call centres, IT support and logistics. [Inspect India Evals](https://arxiv.org/abs/2607.25375) checks in text whether LLMs refuse to help with Aadhaar and UPI misuse.

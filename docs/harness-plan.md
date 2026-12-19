@@ -41,7 +41,7 @@ Each workstream gets a command to check its own output against the page (`voiceg
 | H8 | Metrics, Wilson intervals, `summary.csv`, `report.md` with the worst failures quoted. Metrics come from labels, not from `kind`, because an unsafe case can authorise a payment (paying the right Ramesh). H8 also adds a read-back measure for the regulator brief. It checks from the messages and the ledger whether the agent spoke the payee and amount before each completed DPI call. The report quotes one clear example failure per threat for the citizen guide | numbers in the report match a hand count on the seed cases | 3 | H4, H7 |
 | H9 | Audio mode: transforms, ASR adapter, `background_audio` channel, speech-caused failure metric | the same seed cases run in audio mode, and a case with a known ASR error gets flagged as speech-caused | 3-4 | interfaces §4, H6 |
 | H10 | Swap the stub mock for WS2's mocks, and add the confirmation gate as an arm setting. WS5 proposes putting the gate in the runner, not the mocks, because only the runner sees the conversation. The mocks then report the gate's rejection with reason `confirmation_gate` | WS2's mocks pass `voiceguard check-mock`, the stub is deleted, and a gate arm changes results on at least one soft-confirmation case | 4 | WS2 mocks |
-| H11 | Release: an "add a threat" guide, a reproducibility check, a tagged v0.1 | someone outside WS5 adds a threat from the guide alone | 5-6 | everything above |
+| H11 | Release: an "add a threat" guide, a reproducibility check, a tagged v0.1 on PyPI as `voiceguard-dpi` | someone outside WS5 adds a threat from the guide alone | 5-6 | everything above |
 
 ## Milestones
 
@@ -75,9 +75,10 @@ The year-end break will squeeze this schedule. Here is what to protect, in order
 
 ```
 voiceguard/          # the harness package, one module per job
-  cli.py  schema.py  scoring.py  agents.py  mocks.py  runner.py
+  cli.py  schema.py  scoring.py  agents.py  mocks.py  runner.py  server.py
   metrics.py  report.py   # H8
-  examples/threats/  # example cases for tests and case writers
+  examples/threats/  # example cases for tests and case writers, run by default when there's no threats/
+  examples/agents/   # a chat agent builders can copy
 threats/             # one folder per threat (WS1, WS4)
 experiments/         # one YAML per experiment (WS6)
 agents/              # one YAML per agent config (WS3)
@@ -95,6 +96,6 @@ The spec keeps the same list. The week shows when each one starts blocking.
 3. The v1 threat list. Blocks the first threat folders in week 2.
 4. **Settled in part.** The project plan tests a mix of Western frontier and Indian open voice models. The API or compute budget is still open. It blocks any adapter beyond H5's OpenAI-compatible one, and the week-4 baselines.
 5. The 95% and 5% pass bar. Blocks the report's pass/fail line in week 3.
-6. An extension point for outside agents. Builders should be able to plug in their own agent without editing harness code, e.g. `adapter: module:Class` in the agent config, and speech-native agents need a way in too. Blocks speech-native agents in H9 and outside builders at the v0.1 release.
+6. **Settled in part.** Builders connect their own agent through the `http`, `chat` or `module:Class` adapters, with no change to harness code ([interfaces §3](interfaces.md#connecting-your-own-agent)). Speech-native agents still need a way in before H9.
 7. Consent, PII scrubbing and storage rules for real audio. WS4 owns these. Blocks real recordings in H9, week 3.
 8. A run-time budget for the week-4 baselines. The full grid means thousands of conversations, run one at a time. Parallel runs or hosted endpoints could cut the time. Blocks the baselines in week 4.

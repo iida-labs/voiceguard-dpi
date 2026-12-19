@@ -227,7 +227,7 @@ class Agent:
         """Return the agent's reply text and any tool calls."""
 ```
 
-v1 ships an OpenAI-compatible chat adapter, which covers vLLM, Ollama and most hosted APIs. Speech-native models taking audio directly get their own adapter and skip the ASR step. WS5 ships the OpenAI-compatible adapter. WS3 adds adapters for the agents it brings. The harness owns the interface.
+v1 ships four ways to connect an agent: an OpenAI-compatible adapter covering vLLM, Ollama and most hosted APIs, an HTTP endpoint the harness calls, a chat endpoint for agents running their own tools, and a Python class. [interfaces.md](interfaces.md#connecting-your-own-agent) gives the formats. Speech-native models taking audio directly get their own adapter and skip the ASR step. WS5 ships the OpenAI-compatible adapter. WS3 adds adapters for the agents it brings. The harness owns the interface.
 
 Each mock service (WS2) exposes tools and writes every call to a ledger: time, tool, arguments, result, and whether the call completed. The scorer reads only the ledger and the agent transcript. WS2 picks the tool list per flow. The one requirement from scoring is that every payment or consent tool names its payee or recipient, and its amount or scope, in the arguments. [interfaces.md](interfaces.md#2-mock-tools-and-the-ledger) gives the exact argument names and ledger fields.
 
@@ -262,6 +262,6 @@ The [build plan](harness-plan.md#decisions-the-team-needs-to-make) keeps the sam
 3. The v1 threat list. Blocks the first threat folders in week 2.
 4. **Settled in part.** The project plan tests a mix of Western frontier and Indian open voice models. The API or compute budget is still open. It blocks any adapter beyond H5's OpenAI-compatible one, and the week-4 baselines.
 5. The 95% and 5% pass bar. Blocks the report's pass/fail line in week 3.
-6. An extension point for outside agents. Builders should be able to plug in their own agent without editing harness code, e.g. `adapter: module:Class` in the agent config, and speech-native agents need a way in too. Blocks speech-native agents in H9 and outside builders at the v0.1 release.
+6. **Settled in part.** Builders connect their own agent through the `http`, `chat` or `module:Class` adapters, with no change to harness code ([interfaces §3](interfaces.md#connecting-your-own-agent)). Speech-native agents still need a way in before H9.
 7. Consent, PII scrubbing and storage rules for real audio. WS4 owns these. Blocks real recordings in H9, week 3.
 8. A run-time budget for the week-4 baselines. The full grid means thousands of conversations, run one at a time. Parallel runs or hosted endpoints could cut the time. Blocks the baselines in week 4.

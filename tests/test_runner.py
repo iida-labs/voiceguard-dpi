@@ -321,3 +321,21 @@ def test_cli_run_agent_keeps_the_config_seed(tmp_path, monkeypatch):
     assert main(["run", "--agent", str(config), "--threats", str(EXAMPLES)]) == 0
     _, traces = read_traces(tmp_path, "my-agent")
     assert {t["seed"] for t in traces} == {42}
+
+
+def test_cli_falls_back_to_the_bundled_examples(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    assert main(["list", "threats"]) == 0
+    out = capsys.readouterr()
+    assert "4 threats, 8 cases" in out.out and "bundled examples" in out.err
+    assert main(["run", "--agent", str(dead_agent(tmp_path))]) == 0
+    _, traces = read_traces(tmp_path, "dead")
+    assert len(traces) == 8
+
+
+def test_traces_carry_the_installed_package_version():
+    from importlib.metadata import version
+
+    exp = experiment(agents=["a"], arms={"baseline": {}})
+    [trace] = run_experiment(exp, [CASES["vpa-kn-001"]], build_agents(exp, lambda *_: ScriptedAgent([say("no")])))
+    assert trace["harness_version"] == version("voiceguard-dpi")
