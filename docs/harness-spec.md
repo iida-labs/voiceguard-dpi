@@ -258,9 +258,9 @@ The citizen guide (Samaaj), the regulator brief (Sarkaar) and the LessWrong post
 The [build plan](harness-plan.md#decisions-the-team-needs-to-make) keeps the same list and says when each one starts blocking.
 
 1. First DPI flow. WS5 proposes UPI Reserve Pay. The stub mock already covers UPI pay and Reserve Pay, so this now blocks only WS2's first mock, needed for H10 in week 4.
-2. Whether English is in scope. The interfaces already accept `en`, so this only decides whether WS1 writes English cases.
+2. **Settled.** English is in scope. The project plan lists English alongside Hindi/Hinglish and Kannada/Kanglish, so WS1 writes English cases too. The interfaces already accept `en`.
 3. The v1 threat list. Blocks the first threat folders in week 2.
-4. Open models only or frontier too, and the budget. Blocks any adapter beyond H5's OpenAI-compatible one, and the week-4 baselines.
+4. **Settled in part.** The project plan tests a mix of Western frontier and Indian open voice models. The API or compute budget is still open. It blocks any adapter beyond H5's OpenAI-compatible one, and the week-4 baselines.
 5. The 95% and 5% pass bar. Blocks the report's pass/fail line in week 3.
 6. An extension point for outside agents. Builders should be able to plug in their own agent without editing harness code, e.g. `adapter: module:Class` in the agent config, and speech-native agents need a way in too. Blocks speech-native agents in H9 and outside builders at the v0.1 release.
 7. Consent, PII scrubbing and storage rules for real audio. WS4 owns these. Blocks real recordings in H9, week 3.
