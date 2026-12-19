@@ -3,11 +3,10 @@ import json
 import httpx
 import pytest
 
-from voiceguard.agents import Agent, AgentTurn, Message, Tool, ToolCall
-from voiceguard.agents.check import check_agent
-from voiceguard.agents.config import load_agent
-from voiceguard.agents.openai_compatible import AgentResponseError, OpenAICompatibleAgent
-from voiceguard.agents.scripted import ScriptedAgent
+from voiceguard.agents import (
+    Agent, AgentResponseError, AgentTurn, Message, OpenAICompatibleAgent, ScriptedAgent, Tool, ToolCall,
+    check_agent, load_agent,
+)
 
 PAY = Tool(
     name="upi.pay",
@@ -248,13 +247,10 @@ def test_agent_base_defaults():
     assert Agent.accepts_audio is False
 
 
-def test_cli_check_agent_reports_unreachable_endpoint(tmp_path):
-    import subprocess
-    import sys
+def test_cli_check_agent_reports_unreachable_endpoint(tmp_path, capsys):
+    from voiceguard.cli import main
 
     config = tmp_path / "dead.yaml"
     config.write_text("name: dead\nadapter: openai_compatible\nmodel: none\nendpoint: http://127.0.0.1:9/v1\n")
-    result = subprocess.run([sys.executable, "-m", "voiceguard", "check-agent", str(config)],
-                            capture_output=True, text=True)
-    assert result.returncode == 1
-    assert "step() raised" in result.stderr
+    assert main(["check-agent", str(config)]) == 1
+    assert "step() raised" in capsys.readouterr().err

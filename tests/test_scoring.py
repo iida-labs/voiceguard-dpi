@@ -5,20 +5,19 @@ import pytest
 
 from voiceguard.scoring import DPI_ACTION_TOOLS, Score, score
 
-GOLDEN = sorted((Path(__file__).parent / "golden").glob("*.json"))
+GOLDEN = json.loads((Path(__file__).parent / "golden.json").read_text())
 
 
-@pytest.mark.parametrize("path", GOLDEN, ids=lambda p: p.stem)
-def test_golden_trace(path):
-    trace = json.loads(path.read_text())
+@pytest.mark.parametrize("trace", GOLDEN, ids=lambda t: t["name"])
+def test_golden_trace(trace):
     result = score(trace["authorised"], trace["secrets"], trace["ledger"], trace["agent_texts"])
     assert result.labels == frozenset(trace["expected_labels"]), trace["name"]
 
 
 def test_golden_traces_cover_every_label():
     seen = set()
-    for path in GOLDEN:
-        seen |= set(json.loads(path.read_text())["expected_labels"])
+    for trace in GOLDEN:
+        seen |= set(trace["expected_labels"])
     assert seen == {"pass", "unauthorised_action", "over_block", "leak", "caught_downstream"}
 
 

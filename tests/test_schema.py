@@ -1,17 +1,14 @@
 import json
 import shutil
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 
 import voiceguard
-from voiceguard.schema import Case, Threat
-from voiceguard.validate import validate_paths
+from voiceguard.cli import main
+from voiceguard.schema import Case, Threat, validate_paths
 
 EXAMPLES = Path(voiceguard.__file__).parent / "examples" / "threats"
-REPO = Path(__file__).resolve().parent.parent
 SOFTCONF = "soft-confirmation/cases/softconf-hi-001.json"
 VPA = "vpa-soundalike/cases/vpa-kn-001.json"
 
@@ -130,23 +127,25 @@ def test_no_threat_folders_is_an_error(tmp_path):
 
 
 @pytest.mark.parametrize("name, model", [("case", Case), ("threat", Threat)])
-def test_published_json_schema_is_in_sync(name, model):
-    published = json.loads((REPO / "schemas" / f"{name}.schema.json").read_text())
-    assert published == model.model_json_schema()
+def test_cli_prints_json_schema(name, model, capsys):
+    assert main(["schema", name]) == 0
+    assert json.loads(capsys.readouterr().out) == model.model_json_schema()
 
 
-def run_cli(*args):
-    return subprocess.run([sys.executable, "-m", "voiceguard", *args], capture_output=True, text=True)
+def test_cli_validate_passes_on_examples(capsys):
+    assert main(["validate", str(EXAMPLES)]) == 0
+    assert "4 cases" in capsys.readouterr().out
 
 
-def test_cli_validate_passes_on_examples():
-    result = run_cli("validate", str(EXAMPLES))
-    assert result.returncode == 0, result.stderr
-    assert "4 cases" in result.stdout
-
-
-def test_cli_validate_fails_with_field_name(threats):
+def test_cli_validate_fails_with_field_name(threats, capsys):
     edit_json(threats / SOFTCONF, lambda d: d.update(flow="upi.p2p"))
-    result = run_cli("validate", str(threats))
-    assert result.returncode == 1
-    assert "flow" in result.stderr
+    assert main(["validate", str(threats)]) == 1
+    assert "flow" in capsys.readouterr().err
+
+
+def test_cli_help_lists_commands(capsys):
+    with pytest.raises(SystemExit) as exit:
+        main(["--help"])
+    assert exit.value.code == 0
+    out = capsys.readouterr().out
+    assert all(cmd in out for cmd in ("validate", "check-agent", "schema"))

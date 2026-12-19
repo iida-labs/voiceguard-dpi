@@ -30,7 +30,7 @@ def main(argv=None):
 
 
 def run_validate(paths):
-    from voiceguard.validate import find_threat_dirs, validate_paths
+    from voiceguard.schema import find_threat_dirs, validate_paths
 
     errors = validate_paths(paths)
     if errors:
@@ -43,8 +43,7 @@ def run_validate(paths):
 
 
 def run_check_agent(config):
-    from voiceguard.agents.check import check_agent
-    from voiceguard.agents.config import load_agent
+    from voiceguard.agents import check_agent, load_agent
 
     problems = check_agent(load_agent(config))
     if problems:

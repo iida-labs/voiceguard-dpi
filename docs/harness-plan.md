@@ -32,7 +32,7 @@ Each workstream gets a command to check its own output against the page (`voiceg
 | # | Task | Done when | Week | Needs |
 |---|---|---|---|---|
 | H1 | Repo skeleton: Python package, CLI entry point, pytest, CI on every PR | `voiceguard --help` runs and CI is green | 1 | nothing |
-| H2 | Case schema and validator, plus a JSON Schema file for case writers | 3 example cases pass `voiceguard validate`. A broken case fails with an error naming the field | 1-2 | interfaces §1 |
+| H2 | Case schema and validator, plus `voiceguard schema case` printing the JSON Schema for case writers | 3 example cases pass `voiceguard validate`. A broken case fails with an error naming the field | 1-2 | interfaces §1 |
 | H3 | Threat loader | adding a folder under `threats/` makes it show in `voiceguard list threats`, with no code change | 2 | H2 |
 | H4 | Scorer: A/T/C matching and the five labels | about 10 hand-made golden traces, at least one per label, all score as expected | 2 | H2, interfaces §2 |
 | H5 | Agent interface, scripted fake agent, OpenAI-compatible adapter | the fake agent and one local model (via Ollama) both answer a text case and pass `voiceguard check-agent` | 2 | interfaces §3 |
@@ -74,14 +74,16 @@ The year-end break will squeeze this. Here is what to protect, in order:
 ## Proposed repo layout
 
 ```
-voiceguard/          # the harness package
-  cli.py  schema.py  runner.py  scoring.py  metrics.py  report.py
-  channels/  agents/  audio/  mocks/stub_upi.py
+voiceguard/          # the harness package, one module per job
+  cli.py  schema.py  scoring.py  agents.py  runner.py  metrics.py  report.py
+  examples/threats/  # example cases for tests and case writers
 threats/             # one folder per threat (WS1, WS4)
 experiments/         # one YAML per experiment (WS6)
 agents/              # one YAML per agent config (WS3)
-tests/golden/        # hand-made traces with known verdicts
+tests/golden.json    # hand-made traces with known verdicts
 ```
+
+Channels, audio and mocks each get a module when their task arrives. A module only becomes a folder once it outgrows one file.
 
 ## Decisions the team needs to make
 

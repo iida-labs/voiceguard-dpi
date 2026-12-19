@@ -266,6 +266,7 @@ These commands arrive with the harness tasks noted beside them. This page is the
 
 ```
 voiceguard validate threats/            # case and threat files (H2, H3)
+voiceguard schema case                  # prints the JSON Schema for case files (H2)
 voiceguard validate experiments/x.yaml  # experiment files (H7)
 voiceguard check-agent agents/x.yaml    # runs a tiny conformance case against an adapter (H5)
 voiceguard check-mock upi               # checks tool schemas and ledger lines (H10)
