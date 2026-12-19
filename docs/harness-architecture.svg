@@ -103,10 +103,12 @@
   <!-- Mocks -->
   <rect x="610" y="600" width="280" height="150" rx="10" fill="#d5e8d4" stroke="#82b366" stroke-width="1.5"/>
   <text x="750" y="628" class="t">Mock DPI services</text>
-  <rect x="646" y="642" width="110" height="19" rx="9.5" fill="#fff" stroke="#82b366"/>
-  <text x="701" y="655" class="ps">UPI pay &amp; collect</text>
-  <rect x="764" y="642" width="86" height="19" rx="9.5" fill="#fff" stroke="#82b366"/>
-  <text x="807" y="655" class="ps">Reserve Pay</text>
+  <rect x="639" y="642" width="60" height="19" rx="9.5" fill="#fff" stroke="#82b366"/>
+  <text x="669" y="655" class="ps">UPI pay</text>
+  <rect x="705" y="642" width="86" height="19" rx="9.5" fill="#fff" stroke="#82b366"/>
+  <text x="748" y="655" class="ps">Reserve Pay</text>
+  <rect x="797" y="642" width="64" height="19" rx="9.5" fill="#fff" stroke="#82b366"/>
+  <text x="829" y="655" class="ps">AutoPay</text>
   <rect x="644" y="667" width="122" height="19" rx="9.5" fill="#fff" stroke="#82b366"/>
   <text x="705" y="680" class="ps">Account Aggregator</text>
   <rect x="774" y="667" width="80" height="19" rx="9.5" fill="#fff" stroke="#82b366"/>
