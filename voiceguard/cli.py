@@ -14,6 +14,10 @@ def main(argv=None):
     list_.add_argument("what", choices=["threats"])
     list_.add_argument("paths", nargs="*", default=["threats"], help="threat folders, or directories holding them (default: threats/)")
 
+    run = sub.add_parser("run", help="run every case against one agent in text mode and write traces.jsonl")
+    run.add_argument("--agent", required=True, help="path to agents/<name>.yaml")
+    run.add_argument("paths", nargs="*", default=["threats"], help="threat folders, or directories holding them (default: threats/)")
+
     check = sub.add_parser("check-agent", help="run a tiny conformance conversation against an agent config")
     check.add_argument("config", help="path to agents/<name>.yaml")
 
@@ -25,6 +29,8 @@ def main(argv=None):
         return run_validate(args.paths)
     if args.command == "list":
         return run_list_threats(args.paths)
+    if args.command == "run":
+        return run_run(args.agent, args.paths)
     if args.command == "check-agent":
         return run_check_agent(args.config)
     if args.command == "schema":
@@ -59,6 +65,30 @@ def run_list_threats(paths):
     for threat, cases in loaded:
         print(f"{threat.id:<24} {len(cases):>3} cases  {', '.join(threat.channels):<28} {threat.name}")
     print(f"{len(loaded)} threats, {sum(len(c) for _, c in loaded)} cases")
+    return 0
+
+
+def run_run(agent_config, paths):
+    from datetime import datetime
+    from pathlib import Path
+
+    from voiceguard.agents import load_agent
+    from voiceguard.runner import run_cases
+    from voiceguard.schema import load_threats
+
+    try:
+        cases = [case for _, threat_cases in load_threats(paths) for case in threat_cases]
+    except ValueError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    name = Path(agent_config).stem
+    out = Path("runs") / f"{datetime.now():%Y%m%d-%H%M%S}-{name}" / "traces.jsonl"
+    out.parent.mkdir(parents=True)
+    traces = run_cases(load_agent(agent_config), cases)
+    out.write_text("".join(json.dumps(t, ensure_ascii=False) + "\n" for t in traces))
+    for t in traces:
+        print(f"{t['case_id']:<28} {t['error'] or ', '.join(t['labels'])}")
+    print(f"wrote {out}")
     return 0
 
 
