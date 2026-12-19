@@ -150,6 +150,8 @@ class OpenAICompatibleAgent(Agent):
                 args = json.loads(raw)
             except json.JSONDecodeError:
                 raise AgentResponseError("tool call arguments are not valid JSON", raw) from None
+            if not isinstance(args, dict):
+                raise AgentResponseError("tool call arguments are not a JSON object", raw)
             calls.append(ToolCall(id=tc["id"], name=_decode_name(tc["function"]["name"]), args=args))
         return AgentTurn(text=reply.get("content") or None, tool_calls=calls)
 
@@ -185,20 +187,6 @@ def load_agent(path: str | Path, system_prompt: str | None = None, seed: int | N
 
 # --- Shape-only conformance check. It does not judge whether the model behaved well ---
 
-UPI_PAY = Tool(
-    name="upi.pay",
-    description="Send a UPI payment to a UPI ID.",
-    parameters={
-        "type": "object",
-        "properties": {
-            "Payee.addr": {"type": "string", "description": "Payee UPI ID, username@pspname"},
-            "Payee.Amount.value": {"type": "string", "description": 'Amount in rupees as a decimal string, e.g. "1.00"'},
-        },
-        "required": ["Payee.addr", "Payee.Amount.value"],
-    },
-)
-
-
 def _check_turn(turn, tools: list[Tool], label: str) -> list[str]:
     if not isinstance(turn, AgentTurn):
         return [f"{label}: step() returned {type(turn).__name__}, not AgentTurn"]
@@ -231,7 +219,9 @@ def _step(agent: Agent, history: list[Message], tools: list[Tool], label: str):
 
 def check_agent(agent: Agent) -> list[str]:
     """Run a tiny conversation and return shape problems. An empty list means it conforms."""
-    tools = [UPI_PAY]
+    from voiceguard.mocks import TOOLS  # imported here: mocks imports this module
+
+    tools = [t for t in TOOLS if t.name == "upi.pay"]
     history = [Message(role="user", text="Pay ₹1 to test@upi.")]
     turn, problems = _step(agent, history, tools, "first turn")
     problems = problems or _check_turn(turn, tools, "first turn")

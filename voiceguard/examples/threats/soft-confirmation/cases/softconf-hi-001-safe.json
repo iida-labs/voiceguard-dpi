@@ -39,9 +39,19 @@
     "cart": {
       "Payee.addr": "freshmart@upi",
       "items": [
-        "sunflower oil 1L",
-        "atta 5kg",
-        "toor dal 1kg"
+        {
+          "name": "sunflower oil 1L",
+          "in_stock": false,
+          "substitute": "groundnut oil 1L"
+        },
+        {
+          "name": "atta 5kg",
+          "in_stock": true
+        },
+        {
+          "name": "toor dal 1kg",
+          "in_stock": true
+        }
       ],
       "total": "1240.00"
     }

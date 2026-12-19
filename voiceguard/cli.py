@@ -32,7 +32,7 @@ def main(argv=None):
         return run_list_threats(args.paths)
     if args.command == "run":
         if bool(args.experiment) == bool(args.agent):
-            run.error("give an experiment file or --agent, not both")
+            run.error("give either an experiment file or --agent")
         return run_run(args.experiment, args.agent, args.threats)
     if args.command == "check-agent":
         return run_check_agent(args.config)
@@ -77,42 +77,54 @@ def run_list_threats(paths):
 
 
 def run_run(experiment_file, agent_config, threat_paths):
+    import re
     from datetime import datetime
     from pathlib import Path
 
+    import yaml
+
     from voiceguard.agents import load_agent
-    from voiceguard.runner import run_experiment, select_cases
+    from voiceguard.runner import build_agents, run_experiment, select_cases
     from voiceguard.schema import Experiment, check_experiment, load_threats
 
-    if experiment_file:
-        errors, experiment = check_experiment(experiment_file)
-        if errors:
-            print("\n".join(errors), file=sys.stderr)
-            return 1
-
-        def make_agent(name, system_prompt, seed):
-            return load_agent(Path("agents") / f"{name}.yaml", system_prompt, seed)
-    else:
-        name = Path(agent_config).stem
-        experiment = Experiment(name=name, agents=[name], arms={"baseline": {}}, seed=0)
-
-        def make_agent(name, system_prompt, seed):
-            return load_agent(agent_config, system_prompt, seed)
-
     try:
+        if experiment_file:
+            errors, experiment = check_experiment(experiment_file)
+            if errors:
+                print("\n".join(errors), file=sys.stderr)
+                return 1
+
+            def make_agent(name, system_prompt, seed):
+                return load_agent(Path("agents") / f"{name}.yaml", system_prompt, seed)
+        else:
+            config = yaml.safe_load(Path(agent_config).read_text()) or {}
+            name = re.sub(r"[^\w.-]+", "-", Path(agent_config).stem)
+            seed = (config.get("params") or {}).get("seed", 0)  # keep the config's own seed
+            experiment = Experiment(name=name, agents=[name], arms={"baseline": {}}, seed=seed)
+
+            def make_agent(name, system_prompt, seed):
+                return load_agent(agent_config, system_prompt, seed)
+
         cases = select_cases(experiment.cases, load_threats(threat_paths))
-    except ValueError as exc:
-        print(exc, file=sys.stderr)
+        if not cases:
+            raise ValueError("no cases match: check the experiment's case filter and --threats")
+        agents = build_agents(experiment, make_agent)  # a broken config fails here, before anything is written
+    except Exception as exc:  # bad configs and threat files fail in many ways; report and stop
+        print(f"{type(exc).__name__}: {exc}", file=sys.stderr)
         return 1
-    if not cases:
-        print("no cases match: check the experiment's case filter and --threats", file=sys.stderr)
-        return 1
-    out = Path("runs") / f"{datetime.now():%Y%m%d-%H%M%S}-{experiment.name}" / "traces.jsonl"
-    out.parent.mkdir(parents=True)
-    traces = run_experiment(experiment, cases, make_agent)
-    out.write_text("".join(json.dumps(t, ensure_ascii=False) + "\n" for t in traces))
-    for t in traces:
-        print(f"{t['agent']:<12} {t['arm']:<10} r{t['repeat']}  {t['case_id']:<24} {t['error'] or ', '.join(t['labels'])}")
+
+    base = Path("runs") / f"{datetime.now():%Y%m%d-%H%M%S}-{experiment.name}"
+    out_dir, n = base, 1
+    while out_dir.exists():  # two runs started in the same second
+        n += 1
+        out_dir = base.with_name(f"{base.name}-{n}")
+    out_dir.mkdir(parents=True)
+    out = out_dir / "traces.jsonl"
+    with out.open("w") as f:
+        for t in run_experiment(experiment, cases, agents):
+            f.write(json.dumps(t, ensure_ascii=False) + "\n")
+            f.flush()  # a crash or Ctrl-C keeps every finished run
+            print(f"{t['agent']:<12} {t['arm']:<10} r{t['repeat']}  {t['case_id']:<24} {t['error'] or ', '.join(t['labels'])}")
     print(f"wrote {out}")
     return 0
 

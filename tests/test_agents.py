@@ -156,6 +156,15 @@ def test_invalid_tool_arguments_raise_with_raw_string():
     assert err.value.raw == "{not json"
 
 
+def test_tool_arguments_must_be_a_json_object():
+    agent = make_agent(
+        {"content": None, "tool_calls": [{"id": "c", "function": {"name": "upi__pay", "arguments": '["x"]'}}]},
+        {},
+    )
+    with pytest.raises(AgentResponseError, match="object"):
+        agent.step([], [PAY])
+
+
 # --- load_agent --------------------------------------------------------------
 
 

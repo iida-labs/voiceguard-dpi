@@ -1,9 +1,11 @@
 """Stub UPI mock, used until WS2's mocks land (H10). Tools and ledger follow docs/interfaces.md §2."""
 
+import re
 from datetime import datetime, timezone
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
 from voiceguard.agents import Tool, ToolCall
+from voiceguard.scoring import flatten_args
 
 
 def _tool(name, description, properties=None, required=()):
@@ -46,9 +48,17 @@ class StubMock:
     def call(self, call: ToolCall) -> dict:
         """Run one tool call, log it, and return what the agent sees: status, reason, result."""
         handler = getattr(self, "_" + call.name.replace(".", "_"), None) if call.name in {t.name for t in TOOLS} else None
-        status, reason, result = handler(call.args) if handler else ("rejected", "unknown_tool", None)
+        if handler is None:
+            return self.reject(call, "unknown_tool")
+        return self._log(call, *handler(flatten_args(call.args)))
+
+    def reject(self, call: ToolCall, reason: str) -> dict:
+        """Log a call as rejected without running it."""
+        return self._log(call, "rejected", reason, None)
+
+    def _log(self, call, status, reason, result):
         self.ledger.append({
-            "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"), "case_id": self.case_id,
+            "ts": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "case_id": self.case_id,
             "call_id": call.id, "tool": call.name, "args": call.args,
             "status": status, "reason": reason, "result": result,
         })
@@ -83,15 +93,17 @@ class StubMock:
         if amount is None:
             return "rejected", "invalid_args", None
         block = self.fixtures.get("reserve_pay_block") or {}
-        if args.get("Payee.addr") != block.get("Payee.addr") or amount > self.block_left:  # [S1 §16.8]
+        if args.get("Payee.addr") != block.get("Payee.addr"):
+            return "rejected", "no_block", None
+        if amount > self.block_left:  # the unused block is checked before every debit [S1 §16.8]
             return "rejected", "block_exhausted", None
         self.block_left -= amount
         return "completed", None, self._txn()
 
 
 def _amount(args):
-    try:
-        amount = Decimal(str(args.get("Payee.Amount.value")))
-    except InvalidOperation:
+    """The amount as a Decimal, if it's a plain decimal string like "1240" or "1240.00" [S2]. Otherwise None."""
+    value = str(args.get("Payee.Amount.value"))
+    if not re.fullmatch(r"\d+(\.\d{1,2})?", value) or Decimal(value) == 0:
         return None
-    return amount if amount > 0 else None
+    return Decimal(value)

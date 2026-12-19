@@ -158,14 +158,7 @@ class CaseFilter(Strict):
 
 
 class Mocks(Strict):
-    confirmation_gate: Literal["none", "readback", "explicit_yes"] = "none"
-
-    @field_validator("confirmation_gate")
-    @classmethod
-    def gate_not_built_yet(cls, gate):
-        if gate != "none":
-            raise ValueError("the confirmation gate arrives with H10, the stub mock has none yet")
-        return gate
+    confirmation_gate: Literal["none"] = "none"  # readback and explicit_yes arrive with H10
 
 
 class Arm(Strict):
@@ -177,31 +170,25 @@ class Experiment(Strict):
     name: str = Field(pattern=r"^[\w.-]+$")  # becomes part of the run folder name
     cases: CaseFilter = Field(default_factory=CaseFilter)  # the same cases run in every arm
     agents: list[str] = Field(min_length=1)  # names of agents/<name>.yaml
-    modes: list[Literal["text", "audio"]] = ["text"]
+    modes: list[Literal["text"]] = ["text"]  # audio, and the audio and asr settings, arrive with H9
     arms: dict[str, Arm] = Field(min_length=1)
     repeats: int = Field(default=1, ge=1)
     seed: int  # run r sends seed + r to the model
 
-    @model_validator(mode="before")
-    @classmethod
-    def audio_not_built_yet(cls, data):
-        if not isinstance(data, dict):
-            return data  # pydantic reports the wrong type
-        arm_settings = [a for a in (data.get("arms") or {}).values() if isinstance(a, dict)]
-        if "audio" in (data.get("modes") or []) or "audio" in data or any("audio" in a or "asr" in a for a in arm_settings):
-            raise ValueError("audio mode and its settings arrive with H9")
-        return data
-
 
 def check_experiment(path):
-    """Return (errors, Experiment or None) for an experiment file. Missing agent configs and prompts are errors."""
+    """Return (errors, Experiment or None) for an experiment file. Every agent config must load with every arm's prompt."""
+    from voiceguard.agents import load_agent
+
     errors = []
     experiment = _load(Path(path), lambda text: Experiment.model_validate(yaml.safe_load(text)), errors)
-    if experiment:
-        files = [f"agents/{name}.yaml" for name in experiment.agents]
-        files += [arm.system_prompt for arm in experiment.arms.values() if arm.system_prompt]
-        errors += [f"{path}: {f} does not exist" for f in files if not Path(f).is_file()]
-    return errors, experiment
+    for name in experiment.agents if experiment else []:
+        for arm in experiment.arms.values():
+            try:
+                load_agent(f"agents/{name}.yaml", arm.system_prompt)
+            except Exception as exc:  # a broken config can fail in many ways; report each one
+                errors.append(f"{path}: agents/{name}.yaml: {type(exc).__name__}: {exc}")
+    return list(dict.fromkeys(errors)), experiment
 
 
 # --- Validator ---
@@ -248,11 +235,6 @@ def check_paths(paths):
     for case_file, case in cases.values():
         errors += _check_pair(case_file, case, cases)
     return errors, loaded
-
-
-def validate_paths(paths):
-    """Return a list of error strings. An empty list means everything is valid."""
-    return check_paths(paths)[0]
 
 
 def _load(path, parse, errors):

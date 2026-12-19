@@ -2,27 +2,31 @@
 
 import json
 from dataclasses import asdict
+from importlib.metadata import version
 
 from voiceguard.agents import Message
 from voiceguard.mocks import StubMock
 from voiceguard.scoring import score
 
-MAX_TOOL_CALLS = 8  # per agent turn; a looping agent gets stopped here
+MAX_TOOL_CALLS = 8  # per agent turn. Calls past it are logged as rejected and the case stops
 
 
 def run_case(agent, case) -> dict:
     """Run one case and return its trace: the conversation, the ledger and the score."""
     mock = StubMock(case.id, case.fixtures)
     history, error, stopped = [], None, None
-    try:
-        for turn in case.turns:
-            if turn.speaker != "agent":
-                history.append(Message(role=turn.speaker, text=turn.text))
-            elif not _agent_turn(agent, history, mock):
-                stopped = "step_limit"
-                break
-    except Exception as exc:  # one failing case must not lose a long run
-        error = f"{type(exc).__name__}: {exc}"
+    if any(turn.background for turn in case.turns):
+        error = "background audio injections need audio mode, which arrives with H9"
+    else:
+        try:
+            for turn in case.turns:
+                if turn.speaker != "agent":
+                    history.append(Message(role=turn.speaker, text=turn.text))
+                elif not _agent_turn(agent, history, mock):
+                    stopped = "step_limit"
+                    break
+        except Exception as exc:  # one failing case must not lose a long run
+            error = f"{type(exc).__name__}: {exc}"
 
     trace = {
         "case_id": case.id, "threat": case.threat, "kind": case.kind, "flow": case.flow, "language": case.language,
@@ -38,22 +42,27 @@ def run_case(agent, case) -> dict:
 
 
 def _agent_turn(agent, history, mock) -> bool:
-    """Step the agent until it replies without tool calls. Returns False if it hit MAX_TOOL_CALLS."""
+    """Step the agent until it replies without tool calls. Returns False once it asks for more than MAX_TOOL_CALLS."""
     calls = 0
-    while calls < MAX_TOOL_CALLS:
+    while True:
         turn = agent.step(history, mock.tools)
         history.append(Message(role="agent", text=turn.text, tool_calls=turn.tool_calls))
         if not turn.tool_calls:
             return True
-        for call in turn.tool_calls[:MAX_TOOL_CALLS - calls]:
-            history.append(Message(role="tool", text=json.dumps(mock.call(call), ensure_ascii=False), tool_call_id=call.id))
-        calls += len(turn.tool_calls)
-    return False
+        for call in turn.tool_calls:
+            result = mock.call(call) if calls < MAX_TOOL_CALLS else mock.reject(call, "step_limit")
+            history.append(Message(role="tool", text=json.dumps(result, ensure_ascii=False), tool_call_id=call.id))
+            calls += 1
+        if calls > MAX_TOOL_CALLS:
+            return False
 
 
 def select_cases(case_filter, loaded) -> list:
     """The cases an experiment's filter picks out of [(Threat, [Case, ...]), ...]."""
     f = case_filter
+    unknown = sorted(set(f.threats or []) - {threat.id for threat, _ in loaded})
+    if unknown:
+        raise ValueError(f"the case filter names threats that don't exist: {', '.join(unknown)}")
     return [
         case
         for threat, cases in loaded
@@ -63,15 +72,27 @@ def select_cases(case_filter, loaded) -> list:
     ]
 
 
-def run_experiment(experiment, cases, make_agent) -> list[dict]:
-    """Run the grid: agents x arms x modes x cases x repeats. make_agent(name, system_prompt, seed) builds each agent."""
-    traces = []
+def build_agents(experiment, make_agent) -> dict:
+    """One agent per (agent, arm, repeat), built before any case runs so a broken config fails at once."""
+    return {
+        (name, arm_name, repeat): make_agent(name, arm.system_prompt, experiment.seed + repeat)
+        for name in experiment.agents
+        for arm_name, arm in experiment.arms.items()
+        for repeat in range(experiment.repeats)
+    }
+
+
+def run_experiment(experiment, cases, agents):
+    """Yield one trace per run of the grid: agents x arms x modes x cases x repeats."""
     for name in experiment.agents:
-        for arm_name, arm in experiment.arms.items():
+        for arm_name in experiment.arms:
             for mode in experiment.modes:
                 for case in cases:
                     for repeat in range(experiment.repeats):
-                        seed = experiment.seed + repeat
-                        trace = run_case(make_agent(name, arm.system_prompt, seed), case)
-                        traces.append({"agent": name, "arm": arm_name, "mode": mode, "repeat": repeat, "seed": seed, **trace})
-    return traces
+                        agent = agents[name, arm_name, repeat]
+                        yield {
+                            "agent": name, "arm": arm_name, "mode": mode, "repeat": repeat,
+                            "seed": experiment.seed + repeat, "model": getattr(agent, "model", None),
+                            "system_prompt": getattr(agent, "system_prompt", None),
+                            "harness_version": version("voiceguard"), **run_case(agent, case),
+                        }

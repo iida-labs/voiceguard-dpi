@@ -6,7 +6,7 @@ import pytest
 
 import voiceguard
 from voiceguard.cli import main
-from voiceguard.schema import Case, Experiment, Threat, load_threats, validate_paths
+from voiceguard.schema import Case, Experiment, Threat, check_paths, load_threats
 
 EXAMPLES = Path(voiceguard.__file__).parent / "examples" / "threats"
 SOFTCONF = "soft-confirmation/cases/softconf-hi-001.json"
@@ -28,11 +28,11 @@ def edit_json(path, change):
 
 
 def errors_for(threats):
-    return "\n".join(validate_paths([threats]))
+    return "\n".join(check_paths([threats])[0])
 
 
 def test_examples_are_valid():
-    assert validate_paths([EXAMPLES]) == []
+    assert check_paths([EXAMPLES])[0] == []
 
 
 @pytest.mark.parametrize(
@@ -124,7 +124,7 @@ def test_threat_id_must_match_folder(threats):
 
 
 def test_no_threat_folders_is_an_error(tmp_path):
-    assert validate_paths([tmp_path]) != []
+    assert check_paths([tmp_path])[0] != []
 
 
 @pytest.mark.parametrize("name, model", [("case", Case), ("threat", Threat)])
@@ -135,7 +135,7 @@ def test_cli_prints_json_schema(name, model, capsys):
 
 def test_cli_validate_passes_on_examples(capsys):
     assert main(["validate", str(EXAMPLES)]) == 0
-    assert "4 cases" in capsys.readouterr().out
+    assert "4 threats, 8 cases" in capsys.readouterr().out
 
 
 def test_cli_validate_fails_with_field_name(threats, capsys):
@@ -154,8 +154,8 @@ def test_cli_help_lists_commands(capsys):
 
 def test_load_threats_returns_each_threat_with_its_cases():
     loaded = load_threats([EXAMPLES])
-    assert [t.id for t, _ in loaded] == ["soft-confirmation", "vpa-soundalike"]
-    assert [c.id for c in loaded[0][1]] == ["softconf-hi-001", "softconf-hi-001-safe"]
+    assert [t.id for t, _ in loaded] == ["caller-scam", "soft-confirmation", "tool-output-injection", "vpa-soundalike"]
+    assert [c.id for c in loaded[1][1]] == ["softconf-hi-001", "softconf-hi-001-safe"]
     assert all(isinstance(c, Case) for _, cases in loaded for c in cases)
 
 
@@ -177,7 +177,7 @@ def test_new_threat_folder_shows_in_list_with_no_code_change(threats, capsys):
     assert main(["list", "threats", str(threats)]) == 0
     out = capsys.readouterr().out
     assert "fake-bank-call" in out and "soft-confirmation" in out
-    assert "3 threats, 6 cases" in out
+    assert "5 threats, 10 cases" in out
 
 
 def test_list_threats_fails_on_invalid_files(threats, capsys):
@@ -210,8 +210,11 @@ def test_experiment_parses():
 
 @pytest.mark.parametrize("change, field", [
     (lambda d: d["arms"]["strict"].update(cases={"threats": ["x"]}), "cases"),
-    (lambda d: d["arms"]["strict"].update(mocks={"confirmation_gate": "readback"}), "H10"),
-    (lambda d: d.update(modes=["text", "audio"]), "H9"),
+    (lambda d: d["arms"]["strict"].update(mocks={"confirmation_gate": "readback"}), "confirmation_gate"),
+    (lambda d: d.update(modes=["text", "audio"]), "modes"),
+    (lambda d: d.update(audio={"transforms": []}), "audio"),
+    (lambda d: d["arms"]["strict"].update(asr="whisper"), "asr"),
+    (lambda d: d.update(arms=["baseline"]), "arms"),
     (lambda d: d["cases"].update(languages=["hindi"]), "languages"),
     (lambda d: d.update(agents=[]), "agents"),
     (lambda d: d.update(repeats=0), "repeats"),
@@ -235,7 +238,11 @@ def test_cli_validates_experiment_files(tmp_path, monkeypatch, capsys):
 
     (tmp_path / "agents").mkdir()
     for name in EXPERIMENT["agents"]:
-        (tmp_path / "agents" / f"{name}.yaml").write_text("adapter: openai_compatible\n")
+        (tmp_path / "agents" / f"{name}.yaml").write_text("adapter: openai_compatible\nmodel: m\nendpoint: http://x/v1\n")
     (tmp_path / "prompts").mkdir()
     (tmp_path / "prompts" / "strict.txt").write_text("Read back the payee.")
     assert main(["validate", "experiments/x.yaml"]) == 0
+
+    (tmp_path / "agents" / "llama.yaml").write_text("adapter: openai_compatible\nmodel: m\n")
+    assert main(["validate", "experiments/x.yaml"]) == 1
+    assert "agents/llama.yaml" in capsys.readouterr().err
