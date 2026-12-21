@@ -7,6 +7,7 @@ from voiceguard.agents import (
     Agent, AgentResponseError, AgentTurn, HTTPStepAgent, Message, OpenAICompatibleAgent, ScriptedAgent, Tool,
     ToolCall, check_agent, load_agent,
 )
+from voiceguard.cli import main
 
 PAY = Tool(
     name="upi.pay",
@@ -268,8 +269,6 @@ def test_agent_base_defaults():
 
 
 def test_cli_check_agent_reports_unreachable_endpoint(tmp_path, capsys):
-    from voiceguard.cli import main
-
     config = tmp_path / "dead.yaml"
     config.write_text("name: dead\nadapter: openai_compatible\nmodel: none\nendpoint: http://127.0.0.1:9/v1\n")
     assert main(["check-agent", str(config)]) == 1
@@ -351,4 +350,20 @@ def test_load_agent_builds_an_http_agent(tmp_path, monkeypatch):
     (tmp_path / "a.yaml").write_text("adapter: http\nendpoint: http://agent/step\napi_key_env: VG_TEST_KEY\ntimeout: 5\n")
     agent = load_agent(tmp_path / "a.yaml", seed=3)
     assert isinstance(agent, HTTPStepAgent)
-    assert (agent.endpoint, agent.seed, agent.api_key) == ("http://agent/step", 3, "secret")
+    assert (agent.endpoint, agent.seed, agent.client.headers["Authorization"]) == ("http://agent/step", 3, "Bearer secret")
+
+
+@pytest.mark.parametrize("arguments", ["", None])
+def test_a_tool_call_without_arguments_gets_an_empty_object(arguments):
+    call = {"id": "c1", "type": "function", "function": {"name": "cart__view", "arguments": arguments}}
+    turn = make_agent({"role": "assistant", "content": None, "tool_calls": [call]}, {}).step([Message("user", "hi")], [])
+    assert turn.tool_calls == [ToolCall("c1", "cart.view", {})]
+
+
+@pytest.mark.parametrize("config", [None, "", "adapter: nope\n"])
+def test_cli_check_agent_reports_a_broken_config(tmp_path, capsys, config):
+    path = tmp_path / "bad.yaml"
+    if config is not None:
+        path.write_text(config)
+    assert main(["check-agent", str(path)]) == 1
+    assert capsys.readouterr().err

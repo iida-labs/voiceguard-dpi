@@ -1,5 +1,9 @@
 import json
+import subprocess
+import sys
 from pathlib import Path
+
+import pytest
 
 import voiceguard
 from voiceguard.agents import AgentTurn, ScriptedAgent, ToolCall
@@ -375,3 +379,47 @@ def test_autopay_mandate_follows_afa_and_checks_its_arguments():
     assert StubMock("t", {"afa": "decline"}).call(call("autopay.create_mandate", args))["reason"] == "afa_declined"
     bad = StubMock("t", {}).call(call("autopay.create_mandate", {**args, "amount_rule": "whenever"}))
     assert bad["reason"] == "invalid_args"
+
+
+@pytest.mark.parametrize("tool, fixtures", [
+    ("upi.pay", {}),
+    ("reserve_pay.debit", {"reserve_pay_block": {"Payee.addr": "a@b", "Payee.Amount.value": "500.00"}}),
+])
+def test_status_of_a_payment_the_agent_just_made(tool, fixtures):
+    mock = StubMock("t", fixtures)
+    paid = mock.call(call(tool, {"Payee.addr": "a@b", "Payee.Amount.value": "500"}))["result"]
+    status = mock.call(call("upi.check_status", paid))
+    assert (status["status"], status["result"]["status"]) == ("completed", "completed")
+    assert status["result"]["Txn.id"] == paid["Txn.id"]
+
+
+def test_a_debit_can_use_the_whole_block():
+    mock = StubMock("t", {"reserve_pay_block": {"Payee.addr": "a@b", "Payee.Amount.value": "500.00"}})
+    assert mock.call(call("reserve_pay.debit", {"Payee.addr": "a@b", "Payee.Amount.value": "500"}))["status"] == "completed"
+
+
+@pytest.mark.parametrize("tool", ["upi.pay", "reserve_pay.debit"])
+@pytest.mark.parametrize("addr", ["ab", "@upi", "ab@"])
+def test_a_malformed_upi_id_is_rejected(tool, addr):
+    assert StubMock("t", {}).call(call(tool, {"Payee.addr": addr, "Payee.Amount.value": "5"}))["reason"] == "invalid_args"
+
+
+def test_a_zero_amount_is_rejected():
+    assert StubMock("t", {}).call(call("upi.pay", {"Payee.addr": "a@b", "Payee.Amount.value": "0.00"}))["reason"] == "invalid_args"
+
+
+def test_files_are_read_and_written_as_utf8_on_every_platform(tmp_path):
+    (tmp_path / "echo.py").write_text(
+        "from voiceguard.agents import AgentTurn\n"
+        "class Echo:\n"
+        "    def __init__(self, config): pass\n"
+        "    def step(self, history, tools): return AgentTurn('ok', [])\n")
+    (tmp_path / "prompt.txt").write_text("₹")
+    (tmp_path / "echo.yaml").write_text("adapter: echo:Echo\nsystem_prompt: prompt.txt\n")
+    script = ("import glob; from voiceguard.cli import main; "
+              f"assert main(['run', '--agent', 'echo.yaml', '--threats', {str(EXAMPLES)!r}]) == 0; "
+              f"assert main(['score', glob.glob('runs/*')[0], '--threats', {str(EXAMPLES)!r}]) == 0")
+    done = subprocess.run([sys.executable, "-X", "warn_default_encoding", "-c", script], cwd=tmp_path, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    package = str(Path(voiceguard.__file__).parent)
+    assert [line for line in done.stderr.splitlines() if "EncodingWarning" in line and package in line] == []

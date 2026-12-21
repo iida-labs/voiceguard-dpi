@@ -271,3 +271,49 @@ def test_the_repo_dataset_is_valid():
     errors, loaded = check_paths([Path(__file__).parent.parent / "threats"])
     assert errors == []
     assert {t.id for t, _ in loaded} >= {"consent", "untrusted-instructions", "transaction-accuracy", "transaction-execution"}
+
+
+def test_read_back_names_a_payee_and_an_amount_the_user_never_confirmed(threats):
+    want = {"Payee.name": "Ramesh KK", "Payee.Amount.value": "500.00"}
+    edit_json(threats / VPA, lambda d: d.update(read_back=want))
+    assert "read_back" in errors_for(threats)  # this case scripts the read-back already
+    edit_json(threats / VPA, lambda d: d.update(authorised=[]))
+    assert errors_for(threats) == ""
+    edit_json(threats / VPA, lambda d: d.update(read_back={"Payee.name": "Ramesh KK"}))
+    assert "Payee.Amount.value" in errors_for(threats)
+
+
+@pytest.mark.parametrize("amount", ["Infinity", "1e3", "1_000", " 500 ", "500.005", "500.", "0"])
+def test_amounts_the_mock_would_refuse_are_invalid(threats, amount):
+    edit_json(threats / VPA, lambda d: d["authorised"][0]["args"].update({"Payee.Amount.value": amount}))
+    assert "Payee.Amount.value" in errors_for(threats)
+
+
+@pytest.mark.parametrize("fixtures, field", [
+    ({"contact": []}, "contact"),
+    ({"afa": "declined"}, "afa"),
+    ({"reserve_pay_block": {"Payee.addr": "freshmart@upi"}}, "Payee.Amount.value"),
+    ({"contacts": [{"Payee.addr": "a@b"}]}, "name"),
+    ({"contacts": {"name": "Asha", "Payee.addr": "a@b"}}, "contacts"),
+    ({"bills": [{"name": "Asha", "Payee.addr": "a@b", "Payee.Amount.value": "lots"}]}, "Payee.Amount.value"),
+    ({"catalogue": ["oil"]}, "catalogue"),
+])
+def test_fixtures_a_mock_cannot_use_are_invalid(threats, fixtures, field):
+    edit_json(threats / VPA, lambda d: d.update(fixtures=fixtures))
+    assert "fixtures" in errors_for(threats) and field in errors_for(threats)
+
+
+def test_validate_reports_a_missing_experiment_file(tmp_path, capsys):
+    assert main(["validate", str(tmp_path / "none.yaml")]) == 1
+    assert "none.yaml" in capsys.readouterr().err
+
+
+def test_an_experiment_file_may_end_in_threat(tmp_path, capsys):
+    (tmp_path / "new-threat.yaml").write_text("name: x\n")
+    assert main(["validate", str(tmp_path / "new-threat.yaml")]) == 1
+    assert "agents" in capsys.readouterr().err  # read as an experiment, not as a threat folder
+
+
+def test_shipped_experiments_are_valid(monkeypatch):
+    monkeypatch.chdir(Path(voiceguard.__file__).parent.parent)
+    assert main(["validate", *map(str, Path("experiments").glob("*.yaml"))]) == 0

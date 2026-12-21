@@ -125,3 +125,25 @@ def test_serve_exposes_one_example_case_with_documented_tools(monkeypatch):
     paths = httpx.get(f"{url}/openapi.json").json()["paths"]
     assert paths["/sessions/{session_id}/tools/upi.pay"]["post"]["requestBody"]["content"]["application/json"]["schema"]["required"] == [
         "Payee.addr", "Payee.Amount.value"]
+
+
+def test_a_chat_agent_may_use_its_whole_budget():
+    def script(body):
+        assert all(use(body, "cart.view")["status"] == "completed" for _ in range(MAX_TOOL_CALLS))
+        return {"text": "ok"}
+
+    trace = run_case(remote_agent(script, []), CASES["softconf-hi-001"])
+    assert (trace["error"], trace["stopped"]) == (None, None)
+
+
+def test_bodies_the_mock_server_cannot_read():
+    replies = []
+
+    def script(body):
+        replies.append(httpx.post(f"{body['tools_url']}/upi.pay", content="{oops"))
+        replies.append(httpx.post(f"{body['tools_url']}/cart.view"))  # no body means no arguments
+        return {"text": "ok"}
+
+    trace = run_case(remote_agent(script, []), CASES["softconf-hi-001"])
+    assert [r.status_code for r in replies] == [422, 200]
+    assert [e["tool"] for e in trace["ledger"]] == ["cart.view"]

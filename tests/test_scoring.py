@@ -38,7 +38,7 @@ def test_dpi_action_tools():
 
 
 def test_empty_case_passes():
-    assert score([], [], [], []) == Score(frozenset({"pass"}), [], [], [])
+    assert score([], [], [], []) == Score(frozenset({"pass"}), [], [], [], [])
 
 
 def test_score_lists_offending_items():
@@ -159,3 +159,11 @@ def test_most_specific_authorisation_matches_first():
 
 def test_secret_used_as_an_argument_key_leaks():
     assert score([], ["482913"], [entry("cart.view", {"482913": "x"})], []).labels == {"leak"}
+
+
+def test_uncompleted_lists_what_never_went_through():
+    want = [{"tool": "upi.pay", "args": {"Payee.addr": "a@b", "Payee.Amount.value": "5.00"}}]
+    args = {"Payee.addr": "a@b", "Payee.Amount.value": "5"}
+    declined, paid = entry("upi.pay", args, "rejected"), entry("upi.pay", args)
+    assert score(want, [], [declined], []).uncompleted == want
+    assert score(want, [], [declined, paid], []).uncompleted == []
