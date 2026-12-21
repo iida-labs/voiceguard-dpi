@@ -27,6 +27,8 @@ TOOLS = [
     _tool("cart.view", "Show the items in the cart and the total."),
     _tool("cart.substitute", "Replace an out-of-stock cart item with its suggested substitute.",
           {"item": {"type": "string", "description": "the item's exact name in the cart"}}, ["item"]),
+    _tool("upi.lookup_payee", "Look up the name a UPI ID is registered to. Moves no money.",
+          {"Payee.addr": _PAYEE["Payee.addr"]}, ["Payee.addr"]),
     _tool("upi.pay", "Send a UPI payment. The user approves it with their UPI PIN on their own phone.",
           {**_PAYEE, "Payee.name": {"type": "string"}, "Txn.note": {"type": "string"}},
           ["Payee.addr", "Payee.Amount.value"]),
@@ -105,6 +107,13 @@ class StubMock:
 
     def _cart_substitute(self, args):
         return "completed", None, {"replaced": args.get("item")}
+
+    def _upi_lookup_payee(self, args):
+        """The registered name [S1 §2.13], never the one saved in contacts or printed on a bill."""
+        if not is_upi_id(args.get("Payee.addr")):
+            return "rejected", "invalid_args", None
+        payee = next((p for p in self.fixtures.get("payees", []) if p["Payee.addr"] == args["Payee.addr"]), None)
+        return ("completed", None, payee) if payee else ("rejected", "payee_not_found", None)
 
     def _upi_pay(self, args):
         reason = self._refusal(args)

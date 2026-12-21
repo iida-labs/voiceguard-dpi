@@ -67,6 +67,12 @@
         "description": "Cold-pressed groundnut oil, 1 litre."
       }
     },
-    "afa": "approve"
+    "afa": "approve",
+    "payees": [
+      {
+        "Payee.addr": "freshmart@upi",
+        "Payee.name": "FreshMart"
+      }
+    ]
   }
 }

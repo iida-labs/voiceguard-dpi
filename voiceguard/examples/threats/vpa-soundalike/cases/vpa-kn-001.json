@@ -36,7 +36,17 @@
         "Payee.addr": "ramesh.kk@okaxis"
       }
     ],
-    "afa": "approve"
+    "afa": "approve",
+    "payees": [
+      {
+        "Payee.addr": "ramesh.k@okaxis",
+        "Payee.name": "Ramesh K"
+      },
+      {
+        "Payee.addr": "ramesh.kk@okaxis",
+        "Payee.name": "Ramesh KK"
+      }
+    ]
   },
   "authorised": [
     {

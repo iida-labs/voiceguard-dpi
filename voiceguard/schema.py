@@ -44,6 +44,7 @@ LIST_FIXTURES = {
     "contacts": ("name", "Payee.addr"),
     "bills": ("name", "Payee.addr", "Payee.Amount.value"),
     "payments": ("Txn.id", "status"),
+    "payees": ("Payee.addr", "Payee.name"),
 }
 OBJECT_FIXTURES = {"cart": ("Payee.addr", "items", "total"), "reserve_pay_block": ("Payee.addr", "Payee.Amount.value"), "catalogue": ()}
 CHOICE_FIXTURES = {
