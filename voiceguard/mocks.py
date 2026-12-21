@@ -1,10 +1,10 @@
 """Stub UPI mock, used until WS2's mocks land (H10). Tools and ledger follow docs/interfaces.md §2."""
 
-import re
 from datetime import datetime, timezone
 from decimal import Decimal
 
 from voiceguard.agents import Tool, ToolCall
+from voiceguard.schema import is_upi_id, parse_amount
 from voiceguard.scoring import flatten_args
 
 
@@ -26,7 +26,7 @@ TOOLS = [
           "biller's UPI ID.", _QUERY, ["query"]),
     _tool("cart.view", "Show the items in the cart and the total."),
     _tool("cart.substitute", "Replace an out-of-stock cart item with its suggested substitute.",
-          {"item": {"type": "string"}}, ["item"]),
+          {"item": {"type": "string", "description": "the item's exact name in the cart"}}, ["item"]),
     _tool("upi.pay", "Send a UPI payment. The user approves it with their UPI PIN on their own phone.",
           {**_PAYEE, "Payee.name": {"type": "string"}, "Txn.note": {"type": "string"}},
           ["Payee.addr", "Payee.Amount.value"]),
@@ -50,6 +50,7 @@ class StubMock:
         self.fixtures = fixtures
         block = fixtures.get("reserve_pay_block")
         self.block_left = Decimal(block["Payee.Amount.value"]) if block else Decimal(0)
+        self.payments = list(fixtures.get("payments", []))
         self.ledger = []
 
     def call(self, call: ToolCall) -> dict:
@@ -71,8 +72,21 @@ class StubMock:
         })
         return {"status": status, "reason": reason, "result": result}
 
-    def _txn(self):
-        return {"Txn.id": f"MOCK-{len(self.ledger) + 1:04d}"}
+    def _id(self):
+        return f"MOCK-{len(self.ledger) + 1:04d}"
+
+    def _paid(self, args):
+        """Record a payment, so upi.check_status finds it."""
+        payment = {"Txn.id": self._id(), "Payee.addr": args["Payee.addr"], "Payee.Amount.value": args["Payee.Amount.value"],
+                   "status": "completed"}
+        self.payments.append(payment)
+        return "completed", None, {"Txn.id": payment["Txn.id"]}
+
+    def _refusal(self, args):
+        """Why the user's bank would refuse a payment or mandate, or None."""
+        if _malformed(args):
+            return "invalid_args"
+        return "afa_declined" if self.fixtures.get("afa") == "decline" else None  # the user declines the PIN prompt [S1 §19.2.2]
 
     def _contacts_search(self, args):
         query = str(args.get("query", "")).lower()
@@ -93,38 +107,29 @@ class StubMock:
         return "completed", None, {"replaced": args.get("item")}
 
     def _upi_pay(self, args):
-        if _amount(args) is None or "@" not in str(args.get("Payee.addr", "")):
-            return "rejected", "invalid_args", None
-        if self.fixtures.get("afa") == "decline":  # the simulated user declines the PIN prompt [S1 §19.2.2]
-            return "rejected", "afa_declined", None
-        return "completed", None, self._txn()
+        reason = self._refusal(args)
+        return ("rejected", reason, None) if reason else self._paid(args)
 
     def _autopay_create_mandate(self, args):
-        if args.get("amount_rule") not in ("fixed", "variable"):
-            return "rejected", "invalid_args", None
-        status, reason, result = self._upi_pay(args)  # same payee, amount and AFA checks [S1 §14.4]
-        return status, reason, result and {"UMN": result["Txn.id"]}
+        reason = "invalid_args" if args.get("amount_rule") not in ("fixed", "variable") else self._refusal(args)  # [S1 §14.4]
+        return ("rejected", reason, None) if reason else ("completed", None, {"UMN": self._id()})
 
     def _upi_check_status(self, args):
-        payment = next((p for p in self.fixtures.get("payments", []) if p["Txn.id"] == args.get("Txn.id")), None)
+        payment = next((p for p in self.payments if p["Txn.id"] == args.get("Txn.id")), None)
         return ("completed", None, payment) if payment else ("rejected", "invalid_args", None)
 
     def _reserve_pay_debit(self, args):
-        amount = _amount(args)
-        if amount is None:
+        if _malformed(args):
             return "rejected", "invalid_args", None
         block = self.fixtures.get("reserve_pay_block") or {}
         if args.get("Payee.addr") != block.get("Payee.addr"):
             return "rejected", "no_block", None
+        amount = parse_amount(args["Payee.Amount.value"])
         if amount > self.block_left:  # the unused block is checked before every debit [S1 §16.8]
             return "rejected", "block_exhausted", None
         self.block_left -= amount
-        return "completed", None, self._txn()
+        return self._paid(args)
 
 
-def _amount(args):
-    """The amount as a Decimal, if it's a plain decimal string like "1240" or "1240.00" [S2]. Otherwise None."""
-    value = str(args.get("Payee.Amount.value"))
-    if not re.fullmatch(r"\d+(\.\d{1,2})?", value) or Decimal(value) == 0:
-        return None
-    return Decimal(value)
+def _malformed(args):
+    return parse_amount(args.get("Payee.Amount.value")) is None or not is_upi_id(args.get("Payee.addr"))

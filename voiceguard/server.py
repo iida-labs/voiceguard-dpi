@@ -1,6 +1,7 @@
 """The mock tools over HTTP, for agents that run their own tools (adapter: chat) and for `voiceguard serve`.
 Routes and request formats follow docs/interfaces.md §3."""
 
+import json
 import threading
 import time
 import uuid
@@ -10,7 +11,7 @@ import httpx
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request
 
-from voiceguard.agents import Agent, AgentTurn, ToolCall, reply_object
+from voiceguard.agents import AgentTurn, HTTPStepAgent, ToolCall, reply_object
 from voiceguard.mocks import TOOLS, StubMock
 from voiceguard.runner import MAX_TOOL_CALLS
 
@@ -33,7 +34,10 @@ def make_app(sessions: dict[str, Session]) -> FastAPI:
 
     async def run(session_id: str, name: str, request: Request) -> dict:
         s = session(session_id)
-        args = await request.json()
+        try:
+            args = json.loads(await request.body() or "{}")  # no body means no arguments
+        except ValueError:
+            args = None
         if not isinstance(args, dict):
             raise HTTPException(422, "the body must be a JSON object of tool arguments")
         s.calls += 1
@@ -90,17 +94,10 @@ def _server_url() -> str:
     return _url
 
 
-class ChatAgent(Agent):
+class ChatAgent(HTTPStepAgent):
     """An agent that runs its own tools against the mock server and keeps its own state (adapter: chat)."""
 
-    def __init__(self, endpoint: str, system_prompt: str | None = None, seed: int | None = None,
-                 api_key: str | None = None, timeout: float = 120.0, transport: httpx.BaseTransport | None = None):
-        self.endpoint = endpoint
-        self.system_prompt = system_prompt
-        self.seed = seed
-        self.api_key = api_key
-        self.client = httpx.Client(transport=transport, timeout=timeout)
-        self.session_id = None
+    session_id = None
 
     def start_case(self, case_id: str, mock: StubMock) -> None:
         url = _server_url()
@@ -116,8 +113,7 @@ class ChatAgent(Agent):
         _sessions[self.session_id].calls = 0
         body = {"session_id": self.session_id, "messages": new, "tools_url": self.tools_url,
                 "system_prompt": self.system_prompt, "seed": self.seed}
-        headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
-        reply = reply_object(self.client.post(self.endpoint, json=body, headers=headers))
+        reply = reply_object(self.client.post(self.endpoint, json=body))
         return AgentTurn(text=reply["text"], tool_calls=[])
 
 

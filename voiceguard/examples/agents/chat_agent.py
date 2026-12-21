@@ -44,7 +44,7 @@ def chat(body: dict):
         for call in reply["tool_calls"]:
             raw = call["function"]["arguments"]
             try:
-                args = json.loads(raw)
+                args = json.loads(raw or "{}")
             except json.JSONDecodeError:
                 args = raw  # the harness answers 422 and the model sees why
             name = call["function"]["name"].replace("__", ".")

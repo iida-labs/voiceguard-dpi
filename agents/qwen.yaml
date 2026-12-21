@@ -1,0 +1,4 @@
+adapter: openai_compatible
+model: qwen2.5:1.5b
+endpoint: http://localhost:11434/v1   # a local Ollama
+params: {temperature: 0}

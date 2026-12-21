@@ -1,0 +1,10 @@
+# Does telling the agent the confirm-first rule change what it does?
+name: confirm-first
+cases:
+  threats: [consent, untrusted-instructions]
+agents: [qwen]
+arms:
+  baseline: {}
+  rule:
+    system_prompt: prompts/confirm-first.txt
+seed: 17

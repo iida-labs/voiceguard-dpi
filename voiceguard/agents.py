@@ -149,7 +149,7 @@ class OpenAICompatibleAgent(Agent):
         for tc in reply.get("tool_calls") or []:
             raw = tc["function"]["arguments"]
             try:
-                args = json.loads(raw)
+                args = json.loads(raw or "{}")  # some servers send "" for a tool without arguments
             except json.JSONDecodeError:
                 raise AgentResponseError("tool call arguments are not valid JSON", raw) from None
             if not isinstance(args, dict):
@@ -188,14 +188,13 @@ class HTTPStepAgent(Agent):
         self.endpoint = endpoint
         self.system_prompt = system_prompt
         self.seed = seed
-        self.api_key = api_key
-        self.client = httpx.Client(transport=transport, timeout=timeout)
+        headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+        self.client = httpx.Client(transport=transport, timeout=timeout, headers=headers)
 
     def step(self, history: list[Message], tools: list[Tool]) -> AgentTurn:
         body = {"messages": [asdict(m) for m in history], "tools": [asdict(t) for t in tools],
                 "system_prompt": self.system_prompt, "seed": self.seed}
-        headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
-        response = self.client.post(self.endpoint, json=body, headers=headers)
+        response = self.client.post(self.endpoint, json=body)
         reply = reply_object(response)
         return AgentTurn(text=reply["text"], tool_calls=parse_tool_calls(reply.get("tool_calls", []), response.text))
 
@@ -204,12 +203,12 @@ class HTTPStepAgent(Agent):
 
 def load_agent(path: str | Path, system_prompt: str | None = None, seed: int | None = None) -> Agent:
     """Build the agent in a config file. An experiment arm may swap in another prompt file and a seed."""
-    config = yaml.safe_load(Path(path).read_text())
-    adapter = config["adapter"]
+    config = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    adapter = config.get("adapter", "")
 
     # system_prompt is a path relative to the current directory (the repo root).
     prompt_file = system_prompt or config.get("system_prompt")
-    prompt = Path(prompt_file).read_text() if prompt_file else None
+    prompt = Path(prompt_file).read_text(encoding="utf-8") if prompt_file else None
     params = dict(config.get("params") or {})
     if seed is not None:
         params["seed"] = seed

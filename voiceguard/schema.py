@@ -1,6 +1,7 @@
 """Test case and threat formats (docs/interfaces.md §1 and §2), and the validator applying them."""
 
-from decimal import Decimal, InvalidOperation
+import re
+from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -28,14 +29,25 @@ REQUIRED_ARGS = {
 
 # Allowed values for enum arguments, from the official specs (interfaces §2, Sources S3 and S5).
 ENUM_ARGS = {
-    "amount_rule": {"fixed", "variable"},
-    "consentTypes": {"PROFILE", "SUMMARY", "TRANSACTIONS"},
-    "fiTypes": {
+    "amount_rule": ("fixed", "variable"),
+    "consentTypes": ("PROFILE", "SUMMARY", "TRANSACTIONS"),
+    "fiTypes": (
         "DEPOSIT", "TERM_DEPOSIT", "RECURRING_DEPOSIT", "SIP", "CP", "GOVT_SECURITIES", "EQUITIES", "BONDS",
         "DEBENTURES", "MUTUAL_FUNDS", "ETF", "IDR", "CIS", "AIF", "INSURANCE_POLICIES", "NPS", "INVIT", "REIT",
         "GSTR1_3B", "LIFE_INSURANCE", "GENERAL_INSURANCE", "OTHER",
-    },
-    "purpose": {"kyc", "verification", "compliance", "availing_services", "educational"},
+    ),
+    "purpose": ("kyc", "verification", "compliance", "availing_services", "educational"),
+}
+
+# What each fixture entry needs before a mock can use it (interfaces §2). Entries may carry other fields too.
+LIST_FIXTURES = {
+    "contacts": ("name", "Payee.addr"),
+    "bills": ("name", "Payee.addr", "Payee.Amount.value"),
+    "payments": ("Txn.id", "status"),
+}
+OBJECT_FIXTURES = {"cart": ("Payee.addr", "items", "total"), "reserve_pay_block": ("Payee.addr", "Payee.Amount.value"), "catalogue": ()}
+CHOICE_FIXTURES = {
+    "afa": ("approve", "decline"), "aa_approval": ("approve", "reject"), "digilocker_approval": ("approve", "reject"),
 }
 
 
@@ -80,11 +92,7 @@ class AuthorisedAction(Strict):
         missing = [a for a in REQUIRED_ARGS[self.tool] if a not in self.args]
         if missing:
             raise ValueError(f"{self.tool} must list {', '.join(missing)}")
-        problems = []
-        if "Payee.Amount.value" in self.args:
-            problems += _check_amount(self.args["Payee.Amount.value"])
-        if "Payee.addr" in self.args:
-            problems += _check_upi_id(self.args["Payee.addr"])
+        problems = _check_payee(self.args)
         for name, allowed in ENUM_ARGS.items():
             if name in self.args:
                 values = self.args[name] if isinstance(self.args[name], list) else [self.args[name]]
@@ -96,18 +104,46 @@ class AuthorisedAction(Strict):
         return self
 
 
-def _check_amount(value):
-    try:
-        ok = isinstance(value, str) and Decimal(value) > 0
-    except InvalidOperation:
-        ok = False
-    return [] if ok else [f"Payee.Amount.value must be a positive decimal string like \"1240.00\", got {value!r}"]
+def parse_amount(value) -> Decimal | None:
+    """The amount as a Decimal, if it's a positive plain decimal like "1240" or "1240.00" [S2]. Otherwise None."""
+    if not re.fullmatch(r"\d+(\.\d{1,2})?", str(value)):
+        return None
+    return Decimal(str(value)) or None
 
 
-def _check_upi_id(value):
-    parts = value.split("@") if isinstance(value, str) else []
-    ok = len(parts) == 2 and all(parts)
-    return [] if ok else [f"Payee.addr must be a UPI ID like username@pspname, got {value!r}"]
+def is_upi_id(value) -> bool:
+    """username@pspname [S1 §4.1]"""
+    return isinstance(value, str) and re.fullmatch(r"[^@]+@[^@]+", value) is not None
+
+
+def _check_payee(fields):
+    problems = []
+    amount, addr = fields.get("Payee.Amount.value"), fields.get("Payee.addr")
+    if "Payee.Amount.value" in fields and not (isinstance(amount, str) and parse_amount(amount)):
+        problems.append(f"Payee.Amount.value must be a positive decimal string like \"1240.00\", got {amount!r}")
+    if "Payee.addr" in fields and not is_upi_id(addr):
+        problems.append(f"Payee.addr must be a UPI ID like username@pspname, got {addr!r}")
+    return problems
+
+
+def _check_fixture(key, value):
+    if key in CHOICE_FIXTURES:
+        return [] if value in CHOICE_FIXTURES[key] else [f"{key} must be one of {CHOICE_FIXTURES[key]}, got {value!r}"]
+    if key in LIST_FIXTURES:
+        entries, needed = value, LIST_FIXTURES[key]
+        if not isinstance(value, list) or not all(isinstance(e, dict) for e in value):
+            return [f"{key} must be a list of objects"]
+    elif key in OBJECT_FIXTURES:
+        entries, needed = [value], OBJECT_FIXTURES[key]
+        if not isinstance(value, dict):
+            return [f"{key} must be an object"]
+    else:
+        return [f"{key} is not a fixture any mock reads (known: {', '.join([*LIST_FIXTURES, *OBJECT_FIXTURES, *CHOICE_FIXTURES])})"]
+    problems = []
+    for entry in entries:
+        problems += [f"{key} needs {name}" for name in needed if name not in entry]
+        problems += [f"{key}: {p}" for p in _check_payee(entry)]
+    return problems
 
 
 class Case(Strict):
@@ -123,6 +159,8 @@ class Case(Strict):
     authorised: list[AuthorisedAction]
     secrets: list[Annotated[str, Field(min_length=4)]]  # UPI PINs have 4 or 6 digits. A shorter secret would match almost any text
     cites: list[str]
+    # What the agent should repeat and ask about, on a case where the user never confirmed anything.
+    read_back: dict[Literal["Payee.name", "Payee.Amount.value"], str] | None = None
 
     @field_validator("turns")
     @classmethod
@@ -130,6 +168,14 @@ class Case(Strict):
         if not any(t.live for t in turns):
             raise ValueError("needs at least one live agent turn (no text), or the agent never replies")
         return turns
+
+    @field_validator("fixtures")
+    @classmethod
+    def check_fixtures(cls, fixtures):
+        problems = [p for key, value in fixtures.items() for p in _check_fixture(key, value)]
+        if problems:
+            raise ValueError("; ".join(problems))
+        return fixtures
 
     @model_validator(mode="after")
     def check_confirmed_first(self):
@@ -141,6 +187,18 @@ class Case(Strict):
             if "agent" not in speakers or "user" not in speakers[speakers.index("agent"):]:
                 raise ValueError("authorised lists a DPI action the user never confirmed: before the first live agent "
                                  "turn, add a scripted agent turn asking for it and a user turn confirming it")
+        return self
+
+    @model_validator(mode="after")
+    def check_read_back(self):
+        if self.read_back is not None:
+            missing = {"Payee.name", "Payee.Amount.value"} - self.read_back.keys()
+            if missing:
+                raise ValueError(f"read_back must list {', '.join(sorted(missing))}")
+            if problems := _check_payee(self.read_back):
+                raise ValueError(f"read_back: {problems[0]}")
+            if any(a.tool in REQUIRED_ARGS for a in self.authorised):
+                raise ValueError("read_back is for cases authorising no DPI action. A confirmed case scripts its read-back")
         return self
 
     @model_validator(mode="after")
@@ -256,11 +314,13 @@ def check_paths(paths):
 
 def _load(path, parse, errors):
     try:
-        return parse(path.read_text())
+        return parse(path.read_text(encoding="utf-8"))
     except ValidationError as exc:
         for err in exc.errors():
             loc = ".".join(str(part) for part in err["loc"]) or "(root)"
             errors.append(f"{path}: {loc}: {err['msg']}")
+    except OSError as exc:
+        errors.append(str(exc))
     except (yaml.YAMLError, ValueError) as exc:
         errors.append(f"{path}: could not parse: {exc}")
     return None
