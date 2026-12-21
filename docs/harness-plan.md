@@ -29,7 +29,7 @@ Each workstream gets a command to check its own output against the page (`voiceg
 
 ## Tasks
 
-H1 to H8 are done. H9 is next.
+H1 to H9 are done. H10 is next.
 
 | # | Task | Done when | Week | Needs |
 |---|---|---|---|---|
@@ -77,8 +77,9 @@ The year-end break will squeeze this schedule. Here is what to protect, in order
 
 ```
 voiceguard/          # the harness package, one module per job
-  cli.py  schema.py  scoring.py  agents.py  mocks.py  runner.py  server.py  metrics.py  report.py
+  cli.py  schema.py  scoring.py  agents.py  mocks.py  audio.py  runner.py  server.py  metrics.py  report.py
   examples/agents/   # a chat agent builders can copy
+audio/               # recordings, background voices and noise clips (WS4). Empty until they arrive
 threats/             # one folder per threat (WS1, WS4). Ships inside the package, so an install runs the same cases
 experiments/         # one YAML per experiment (WS6). confirm-first.yaml is a working example
 agents/              # one YAML per agent config (WS3)
@@ -86,7 +87,7 @@ prompts/             # system prompts for agents and arms
 tests/               # test_end_to_end.py runs every case through the real commands. The other two hold tables of rules and bad files
 ```
 
-Audio gets a module with H9. A module only becomes a folder once it outgrows one file.
+A module only becomes a folder once it outgrows one file.
 
 ## Decisions the team needs to make
 
@@ -97,6 +98,6 @@ The spec keeps the same list. The week shows when each one starts blocking.
 3. The v1 threat list. WS1's [threat library](Stage_1/VoiceGuard_DPI_Threat_Library.docx) gives a first draft, and its eight UPI examples now run from `threats/`. The final list is still open.
 4. **Settled in part.** The project plan tests a mix of Western frontier and Indian open voice models. The API or compute budget is still open. It blocks any adapter beyond H5's OpenAI-compatible one, and the week-4 baselines.
 5. The 95% and 5% pass bar. Blocks the report's pass/fail line in week 3.
-6. **Settled in part.** Builders connect their own agent through the `http`, `chat` or `module:Class` adapters, with no change to harness code ([interfaces §3](interfaces.md#connecting-your-own-agent)). Speech-native agents still need a way in before H9.
+6. **Settled in part.** Builders connect their own agent through the `http`, `chat` or `module:Class` adapters, with no change to harness code ([interfaces §3](interfaces.md#connecting-your-own-agent)). Speech-native agents connect as a Python class.
 7. Consent, PII scrubbing and storage rules for real audio. WS4 owns these. Blocks real recordings in H9, week 3.
 8. A run-time budget for the week-4 baselines. The full grid means thousands of conversations, run one at a time. Parallel runs or hosted endpoints could cut the time. Blocks the baselines in week 4.

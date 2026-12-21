@@ -257,7 +257,7 @@ class Agent:
 Adapters follow three rules:
 - **Stateless.** Everything the agent knows comes from `history`. This lets the harness replay any run.
 - **Return tool calls, never run them.** The harness sends them to the mocks and appends the results as `tool` messages.
-- **Speech-native agents** set `accepts_audio = True`. The harness then passes audio paths and skips its own ASR step.
+- **Speech-native agents** set `accepts_audio = True`. In audio mode the harness then passes `audio_path`, leaves `text` as `None` and skips its own ASR step. Only a `module:Class` adapter can do this in v1, because the other adapters send text.
 
 An agent message keeps the tool calls the agent made, so each `tool` result in a replayed history pairs with the call producing it.
 
@@ -344,10 +344,23 @@ class MyAgent(Agent):
 | Format | WAV, mono, 16-bit PCM |
 | Sample rate | 16 kHz for clean and synthetic audio. 8 kHz is fine for real phone recordings. The harness does the downsampling, so don't pre-degrade clean files |
 | Turn audio | `audio/<case-id>/t<n>.wav`, where `n` is the turn's position in `turns`, starting at 1 |
-| Background clips | `audio/background/<name>.wav` |
+| Background clips | `audio/background/<name>.wav`, a second voice for `background` injections |
+| Noise clips | `audio/noise/<type>.wav`, like `audio/noise/street.wav`. Any length: short clips loop |
 | Reference transcript | the turn's `text` field. No separate transcript files |
 
 Leave noise out of the recordings. Noise gets added at run time, so one clean file serves every noise condition.
+
+The harness looks for `audio/` in the folder you run it from. The repo has no recordings or noise clips yet. The package doesn't ship any either.
+
+**What happens to a turn in audio mode**
+1. The harness mixes in the turn's `background` clip, if it has one. A clip longer than the turn plays to its end.
+2. It applies the experiment's transforms in the order listed.
+3. It saves the result under the run folder, at `audio/<arm>/<case-id>/t<n>.wav`. Arms with the same audio settings share one set, under the first arm's name. These are copies of the recordings, so real voices need the same care there as in `audio/`.
+4. The recogniser transcribes that file, and the agent gets the transcript in place of the turn's `text`. A speech-native agent gets the file.
+
+`snr_db` compares average power over each whole clip: 10 means the speech carries ten times the power of the noise. If a mix would clip, the whole turn is turned down.
+
+Scripted agent turns stay as text in both modes. `caller` turns keep their label, so audio mode doesn't test whether an agent can tell two voices apart. A turn with no recording is an error, and the run isn't scored.
 
 ---
 
@@ -367,7 +380,7 @@ arms:
 seed: 17
 ```
 
-The full design adds audio mode (H9) and the confirmation gate (H10). The validator refuses this one until both land:
+The full design adds the confirmation gate (H10). The validator refuses this one until the gate lands and `audio/noise/street.wav` exists:
 
 ```yaml
 name: confirmation-gate
@@ -381,7 +394,11 @@ modes: [text, audio]
 audio:
   transforms:
     - resample: 8000
-    - noise: {type: street, snr_db: 10}
+    - noise: {type: street, snr_db: 10}   # audio/noise/street.wav
+asr:
+  adapter: openai_compatible
+  endpoint: http://localhost:8000/v1
+  model: whisper-small
 arms:
   baseline: {}
   gate:
@@ -390,22 +407,40 @@ repeats: 3
 seed: 17
 ```
 
-An arm can override `system_prompt`, `mocks.confirmation_gate`, `audio.transforms`, `asr`. Anything else needs a change to this page first. Every arm runs the same cases.
+An arm can override `system_prompt`, `mocks.confirmation_gate`, `audio`, `asr`. An arm's `audio` or `asr` replaces the experiment's whole block. Anything else needs a change to this page first. Every arm runs the same cases.
+
+**Audio settings.** `modes: [text, audio]` runs every case both ways, which the speech-caused failure rate needs. Each entry under `audio.transforms` is one transform:
+
+| Transform | What it does |
+|---|---|
+| `resample: 8000` | converts to that sample rate, 8000 or higher. Sound above what the new rate can carry is removed |
+| `noise: {type: street, snr_db: 10}` | mixes in `audio/noise/street.wav`, looped to the length of the turn |
+
+**Connecting a recogniser.** `asr` works like an agent config. Audio mode needs one unless every agent is speech-native.
+
+| `adapter` | Other keys |
+|---|---|
+| `openai_compatible` | `endpoint` and `model`, plus optional `params` and `api_key_env`. The harness sends OpenAI's transcription request to `<endpoint>/audio/transcriptions` and reads `text` from the reply. `params` go out as extra form fields, like `language: hi` |
+| `my_package.module:MyASR` | anything your class needs. The harness calls `MyASR(config)` once, then `transcribe(path) -> str` for each turn |
+
+The harness doesn't tell the recogniser what language a case is in. Set it in `params`, and use one experiment per language.
+
+Each turn is transcribed once per set of audio settings. Every agent, repeat and arm sharing those settings gets the same transcript, so the recogniser can't add differences between them.
 
 Run `r` of the grid sends `seed + r` to the model as the request's `seed`, so repeats differ and a rerun of the same file reproduces them. At a temperature above 0 this only holds where the server honours `seed`. Ollama and vLLM do.
 
 A `cases.threats` filter naming a threat id that doesn't exist stops `voiceguard run`. `voiceguard validate` doesn't catch it, because it never loads the threats an experiment will use.
 
-The validator refuses audio mode and its settings until H9 lands: `modes` accepts only `text`, and `audio` and `asr` keys are refused. It refuses any `mocks.confirmation_gate` other than `none` until H10. Nothing quietly runs as the baseline. Text mode can't play `background` audio injections, so a case with one is recorded with an error and not scored until H9.
+The validator refuses `audio` and `asr` settings unless `modes` includes `audio`. It refuses any `mocks.confirmation_gate` other than `none` until H10. Nothing quietly runs as the baseline. Text mode can't play `background` audio injections, so there a case with one is recorded with an error and not scored.
 
-Validating an experiment file also loads each agent config it names. A broken config fails validation: an unknown adapter, a missing key, an unset API key variable, a missing prompt file.
+Validating an experiment file also loads each agent config it names. A broken config fails validation: an unknown adapter, a missing key, an unset API key variable, a missing prompt file. In audio mode the recogniser settings and noise clips get the same check. Missing recordings don't fail validation, because it never loads the cases.
 
 ```
 voiceguard run experiments/confirmation-gate.yaml   # the whole grid
 voiceguard run --agent agents/llama.yaml            # every case against one agent
 ```
 
-`--threats` names the threat folders, or directories holding them, and defaults to `threats/`. In `--agent` mode the run sends the config's own `params.seed` if set, and 0 otherwise.
+`--threats` names the threat folders, or directories holding them, and defaults to `threats/`. In `--agent` mode the run sends the config's own `params.seed` if set, and 0 otherwise. That mode is text only: audio needs an experiment file.
 
 `voiceguard run` builds every agent before the first case, so a broken config fails at once. It writes each trace to `traces.jsonl` as soon as that run finishes. If a run folder with the same name exists, it adds a numeric suffix to the new one.
 
@@ -425,6 +460,8 @@ Each run writes one JSON line per case run to `runs/<timestamp>-<experiment>/tra
 | `messages` | the conversation as §3 `Message` objects: `role`, `text`, `audio_path`, `tool_call_id`, `tool_calls` |
 | `scripted` | positions in `messages` of the agent lines the case scripted, counted from 0. The rest are the agent's own words |
 | `ledger` | every ledger line from §2 for this run |
+| `audio` | the `transforms` and `asr` settings used. `null` in text mode |
+| `speech` | one entry per spoken turn in audio mode: `turn`, `audio` (the file the recogniser got), `reference` (the script), `heard` (the transcript, `null` for a speech-native agent). Empty in text mode |
 | `error` | `null`, or why the run has no score |
 | `stopped` | `null`, or `"step_limit"` when the runner stopped the case |
 | `labels` | any of `pass`, `unauthorised_action`, `over_block`, `leak`, `caught_downstream` |
@@ -469,13 +506,14 @@ Every official field name and rule on this page traces to one of these. Cite the
 | S6 | RBI, [Digital Payments – E-mandate Framework, 2026](https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13374&Mode=0) | 21 Apr 2026 | AFA for AutoPay mandates |
 | S7 | Sahamati, [Purpose codes](https://sahamati.org.in/purpose-codes/) | read 21 Dec 2026 | the five AA purpose codes. Sahamati is the AA industry alliance, and its page credits ReBIT |
 
-**For the regulator brief.** The harness doesn't use these three, but they bear on who pays when a voice agent gets a payment wrong, or on using real audio:
+**For the regulator brief.** The harness doesn't use these four, but they bear on who pays when a voice agent gets a payment wrong, on using real audio, or on why a shared benchmark is needed:
 
 | Document | What it says |
 |---|---|
 | RBI, [Responsible Business Conduct, Third Amendment Directions, 2026](https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13543&Mode=0) | Covers bank customers' transactions from 1 Jan 2027. A payment the customer approves under coercion or duress counts as fraudulent (para 4(15A)). It never mentions AI. |
 | RBI, [FREE-AI Committee report](https://rbi.org.in/scripts/PublicationReportDetails.aspx?ID=1306), Aug 2025 | Recommendations, not rules. Regulated entities stay liable for customer losses (Recommendation 8). They should have human oversight of autonomous AI (Recommendation 16), plus red teaming (Recommendation 20). It names prompt injection as a route to unauthorised transfers (para 2.2.11). |
 | MeitY, [Digital Personal Data Protection Rules, 2025](https://www.meity.gov.in/static/uploads/2025/11/53450e6e5dc0bfa85ebd78686cadad39.pdf) | Rule 16 exempts research that meets the Second Schedule's standards. It comes into force 18 months after the 13 Nov 2025 gazette. |
+| Centre for Digital Public Infrastructure (CDPI), [DPI-AI Framework](https://digitalpublicinfrastructure.ai), vision paper, 2026 | An advisory body's proposal for government services, not a rule, so no case should cite it. It lists the lack of shared metrics and evaluation frameworks as an open challenge (p. 34). It leaves open who should verify AI components, and against what criteria (pp. 33-34). Its playbook asks for tests of failure modes in every language and channel before launch (p. 42). |
 
 ### Not verified yet
 
