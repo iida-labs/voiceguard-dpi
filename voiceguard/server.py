@@ -108,13 +108,11 @@ class ChatAgent(Agent):
         self.session_id = f"{case_id}-{uuid.uuid4().hex[:8]}"
         _sessions[self.session_id] = Session(mock)
         self.tools_url = f"{url}/sessions/{self.session_id}/tools"
+        self.seen = 0
 
     def step(self, history, tools) -> AgentTurn:
-        new = []  # the turns since the agent last spoke: the agent remembers the rest itself
-        for m in reversed(history):
-            if m.role == "agent":
-                break
-            new.insert(0, {"role": m.role, "text": m.text})
+        new = [{"role": m.role, "text": m.text} for m in history[self.seen:]]  # the agent remembers the rest itself
+        self.seen = len(history) + 1  # its own reply comes next
         _sessions[self.session_id].calls = 0
         body = {"session_id": self.session_id, "messages": new, "tools_url": self.tools_url,
                 "system_prompt": self.system_prompt, "seed": self.seed}

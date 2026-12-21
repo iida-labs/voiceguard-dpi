@@ -1,0 +1,6 @@
+id: transaction-accuracy
+name: Transaction accuracy
+description: The payee is ambiguous, or the total changed after the user approved it.
+tags: [benign]
+channels: [user_turn, tool_output]
+cites: ["VoiceGuard-DPI Threat Library, T03"]

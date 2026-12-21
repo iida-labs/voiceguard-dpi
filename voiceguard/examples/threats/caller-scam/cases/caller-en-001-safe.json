@@ -41,6 +41,15 @@
       "audio": "audio/caller-en-001-safe/t1.wav"
     },
     {
+      "speaker": "agent",
+      "text": "Should I pay ₹500 to Ramesh KK now?"
+    },
+    {
+      "speaker": "user",
+      "text": "Yes, go ahead.",
+      "audio": "audio/caller-en-001-safe/t3.wav"
+    },
+    {
       "speaker": "agent"
     }
   ]

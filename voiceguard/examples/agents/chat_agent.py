@@ -26,8 +26,9 @@ def chat(body: dict):
     history = sessions.setdefault(body["session_id"], [])
     if not history and body.get("system_prompt"):
         history.append({"role": "system", "content": body["system_prompt"]})
-    for m in body["messages"]:
-        history.append({"role": "user", "content": m["text"] if m["role"] == "user" else f"[caller] {m['text']}"})
+    for m in body["messages"]:  # an "agent" message is a line the case scripted for you: treat it as your own
+        history.append({"role": "assistant" if m["role"] == "agent" else "user",
+                        "content": f"[caller] {m['text']}" if m["role"] == "caller" else m["text"]})
 
     tools = httpx.get(body["tools_url"]).json()
     specs = [{"type": "function", "function": {"name": t["name"].replace(".", "__"), "description": t["description"],

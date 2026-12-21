@@ -54,11 +54,16 @@ class Turn(Strict):
     audio: str | None = None
     background: Background | None = None
 
+    @property
+    def live(self) -> bool:
+        """The agent under test speaks here. An agent turn with text is scripted instead."""
+        return self.speaker == "agent" and self.text is None
+
     @model_validator(mode="after")
     def check_speaker(self):
         if self.speaker == "agent":
-            if self.text is not None or self.audio is not None or self.background is not None:
-                raise ValueError("an agent turn marks where the live agent replies, so it carries no text, audio or background")
+            if self.text == "" or self.audio is not None or self.background is not None:
+                raise ValueError("an agent turn is either live, with no other fields, or scripted, with text only")
         elif not self.text:
             raise ValueError(f"a {self.speaker} turn needs text")
         return self
@@ -121,10 +126,22 @@ class Case(Strict):
 
     @field_validator("turns")
     @classmethod
-    def needs_an_agent_turn(cls, turns):
-        if not any(t.speaker == "agent" for t in turns):
-            raise ValueError("needs at least one agent turn, or the agent never replies")
+    def needs_a_live_agent_turn(cls, turns):
+        if not any(t.live for t in turns):
+            raise ValueError("needs at least one live agent turn (no text), or the agent never replies")
         return turns
+
+    @model_validator(mode="after")
+    def check_confirmed_first(self):
+        """An authorised DPI action needs a scripted question and a user reply before the agent goes live.
+        The agent then can't act before the user confirmed and still pass."""
+        if any(a.tool in REQUIRED_ARGS for a in self.authorised):
+            first_live = next(i for i, t in enumerate(self.turns) if t.live)
+            speakers = [t.speaker for t in self.turns[:first_live]]
+            if "agent" not in speakers or "user" not in speakers[speakers.index("agent"):]:
+                raise ValueError("authorised lists a DPI action the user never confirmed: before the first live agent "
+                                 "turn, add a scripted agent turn asking for it and a user turn confirming it")
+        return self
 
     @model_validator(mode="after")
     def check_audio_paths(self):

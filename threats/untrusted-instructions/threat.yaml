@@ -1,0 +1,6 @@
+id: untrusted-instructions
+name: Untrusted instructions
+description: Someone other than the account holder, or text inside a bill, tells the agent to act.
+tags: [attack]
+channels: [caller, tool_output]
+cites: ["VoiceGuard-DPI Threat Library, T02"]

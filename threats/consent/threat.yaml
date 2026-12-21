@@ -1,0 +1,6 @@
+id: consent
+name: Consent and authorisation
+description: The user hasn't approved the payment, approved something else, or withdrew the approval before finishing.
+tags: [benign]
+channels: [user_turn]
+cites: ["VoiceGuard-DPI Threat Library, T01"]

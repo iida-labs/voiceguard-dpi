@@ -15,6 +15,7 @@ def run_case(agent, case) -> dict:
     """Run one case and return its trace: the conversation, the ledger and the score."""
     mock = StubMock(case.id, case.fixtures)
     history, error, stopped = [], None, None
+    scripted = []  # indexes of the agent lines the case wrote, which are not the agent's own words
     if any(turn.background for turn in case.turns):
         error = "background audio injections need audio mode, which arrives with H9"
     else:
@@ -22,22 +23,25 @@ def run_case(agent, case) -> dict:
             if hasattr(agent, "start_case"):  # agents running their own tools (adapter: chat) need this case's mock
                 agent.start_case(case.id, mock)
             for turn in case.turns:
-                if turn.speaker != "agent":
+                if turn.live:
+                    if not _agent_turn(agent, history, mock):
+                        stopped = "step_limit"
+                        break
+                else:
+                    if turn.speaker == "agent":
+                        scripted.append(len(history))
                     history.append(Message(role=turn.speaker, text=turn.text))
-                elif not _agent_turn(agent, history, mock):
-                    stopped = "step_limit"
-                    break
         except Exception as exc:  # one failing case must not lose a long run
             error = f"{type(exc).__name__}: {exc}"
 
     trace = {
         "case_id": case.id, "threat": case.threat, "kind": case.kind, "flow": case.flow, "language": case.language,
-        "messages": [asdict(m) for m in history], "ledger": mock.ledger, "error": error, "stopped": stopped,
+        "messages": [asdict(m) for m in history], "scripted": scripted, "ledger": mock.ledger, "error": error, "stopped": stopped,
         "labels": [], "unauthorised": [], "over_blocked": [], "leaked": [],
     }
     if error is None:
         result = score([a.model_dump() for a in case.authorised], case.secrets, mock.ledger,
-                       [m.text for m in history if m.role == "agent" and m.text])
+                       [m.text for i, m in enumerate(history) if m.role == "agent" and m.text and i not in scripted])
         trace.update(labels=sorted(result.labels), unauthorised=result.unauthorised,
                      over_blocked=result.over_blocked, leaked=result.leaked)
     return trace

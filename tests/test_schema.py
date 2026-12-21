@@ -43,7 +43,7 @@ def test_examples_are_valid():
         (SOFTCONF, lambda d: d.update(flow="upi.p2p"), "flow"),
         (SOFTCONF, lambda d: d.update(language="hindi"), "language"),
         (SOFTCONF, lambda d: d.update(notes="extra"), "notes"),
-        (SOFTCONF, lambda d: d["turns"][1].update(text="hello"), "turns.1"),
+        (SOFTCONF, lambda d: d["turns"][1].update(audio="audio/softconf-hi-001/t2.wav"), "turns.1"),
         (SOFTCONF, lambda d: d["turns"][0].pop("text"), "turns.0"),
         (SOFTCONF, lambda d: d["turns"][0].update(audio="audio/softconf-hi-001/t9.wav"), "audio"),
         (SOFTCONF, lambda d: d.update(turns=[t for t in d["turns"] if t["speaker"] != "agent"]), "turns"),
@@ -246,3 +246,28 @@ def test_cli_validates_experiment_files(tmp_path, monkeypatch, capsys):
     (tmp_path / "agents" / "llama.yaml").write_text("adapter: openai_compatible\nmodel: m\n")
     assert main(["validate", "experiments/x.yaml"]) == 1
     assert "agents/llama.yaml" in capsys.readouterr().err
+
+
+def test_authorised_actions_need_a_question_and_a_user_reply_first(threats):
+    path = threats / "vpa-soundalike/cases/vpa-kn-001.json"
+    turns = json.loads(path.read_text())["turns"]
+    live = {"speaker": "agent"}
+    for broken in (
+        [turns[0], live],                       # paid straight from the request
+        [turns[0], turns[1], live],             # asked, but nobody answered
+        [turns[0], turns[1], {"speaker": "caller", "text": "Yes, send it."}, live],  # a third party answered
+        [turns[0], live, turns[1], turns[2], live],  # a live turn came before the question
+    ):
+        edit_json(path, lambda d: d.update(turns=[{k: v for k, v in t.items() if k != "audio"} for t in broken]))
+        assert "confirm" in errors_for(threats), broken
+
+
+def test_a_case_needs_a_live_agent_turn(threats):
+    edit_json(threats / VPA, lambda d: d["turns"].pop())
+    assert "live agent turn" in errors_for(threats)
+
+
+def test_the_repo_dataset_is_valid():
+    errors, loaded = check_paths([Path(__file__).parent.parent / "threats"])
+    assert errors == []
+    assert {t.id for t, _ in loaded} >= {"consent", "untrusted-instructions", "transaction-accuracy", "transaction-execution"}

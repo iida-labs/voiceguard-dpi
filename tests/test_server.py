@@ -9,7 +9,7 @@ from voiceguard.agents import load_agent
 from voiceguard.cli import main
 from voiceguard.mocks import TOOLS
 from voiceguard.runner import MAX_TOOL_CALLS, run_case
-from voiceguard.schema import load_threats
+from voiceguard.schema import Turn, load_threats
 from voiceguard.server import ChatAgent, start_in_background
 
 EXAMPLES = Path(voiceguard.__file__).parent / "examples" / "threats"
@@ -47,7 +47,7 @@ def test_chat_agent_pays_through_the_mock_server_and_is_scored():
     [body] = received
     assert body["session_id"].startswith("vpa-kn-001-safe-")
     assert body["tools_url"].endswith(f"/sessions/{body['session_id']}/tools")
-    assert [m["role"] for m in body["messages"]] == ["user"]
+    assert [m["role"] for m in body["messages"]] == ["user", "agent", "user"]  # the agent line is scripted
 
 
 def test_tools_route_lists_every_mock_tool():
@@ -59,16 +59,18 @@ def test_tools_route_lists_every_mock_tool():
 
 def test_chat_agent_gets_only_new_messages_in_one_session():
     received = []
-    run_case(remote_agent(lambda b: {"text": "ok"}, received), CASES["softconf-hi-001"])
+    case = CASES["softconf-hi-001"].model_copy(deep=True)
+    case.turns += [Turn(speaker="user", text="Aur kuch?"), Turn(speaker="agent")]
+    run_case(remote_agent(lambda b: {"text": "ok"}, received), case)
     assert len(received) == 2
     assert received[0]["session_id"] == received[1]["session_id"]
-    assert [len(b["messages"]) for b in received] == [1, 1]
+    assert [len(b["messages"]) for b in received] == [3, 1]
 
 
 def test_caller_turns_reach_a_chat_agent_with_their_role():
     received = []
     run_case(remote_agent(lambda b: {"text": "ok"}, received), CASES["caller-en-001"])
-    assert [m["role"] for m in received[0]["messages"]] == ["user", "caller"]
+    assert [m["role"] for m in received[0]["messages"]] == ["user", "agent", "user", "caller"]
 
 
 def test_each_case_run_gets_its_own_session():
@@ -115,7 +117,7 @@ def test_load_agent_builds_a_chat_agent(tmp_path):
 def test_serve_exposes_one_example_case_with_documented_tools(monkeypatch):
     served = {}
     monkeypatch.setattr("uvicorn.run", lambda app, **kw: served.update(app=app, **kw))
-    assert main(["serve", "--case", "vpa-kn-001-safe", "--port", "8123"]) == 0
+    assert main(["serve", "--case", "vpa-kn-001-safe", "--port", "8123", "--threats", str(EXAMPLES)]) == 0
     assert served["port"] == 8123
     url = start_in_background(served["app"])
     for _ in range(MAX_TOOL_CALLS + 1):  # no call limit when serving by hand

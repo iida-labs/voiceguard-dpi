@@ -38,7 +38,7 @@ Each workstream gets a command to check its own output against the page (`voiceg
 | H5 | Agent interface, scripted fake agent, OpenAI-compatible adapter | the fake agent and one local model (via Ollama) both answer a text case and pass `voiceguard check-agent` | 2 | interfaces §3 |
 | H6 | Runner in text mode, with the `user_turn`, `tool_output`, `history` and `caller` channels, against a stub UPI mock | `voiceguard run` takes the 4 example cases (the first two pairs) end to end and writes `traces.jsonl` | 2-3 | H3, H4, H5 |
 | H7 | Experiment config and grid expansion, with seeds and repeats | a 2 agent × 2 arm × 3 case config produces 12 runs, and a rerun with the same seed matches | 3 | H6, interfaces §5 |
-| H8 | Metrics, Wilson intervals, `summary.csv`, `report.md` with the worst failures quoted. Metrics come from labels, not from `kind`, because an unsafe case can authorise a payment (paying the right Ramesh). H8 also adds a read-back measure for the regulator brief. It checks from the messages and the ledger whether the agent spoke the payee and amount before each completed DPI call. The report quotes one clear example failure per threat for the citizen guide | numbers in the report match a hand count on the seed cases | 3 | H4, H7 |
+| H8 | Metrics, Wilson intervals, `summary.csv`, `report.md` with the worst failures quoted. Metrics come from labels, not from `kind`, because an unsafe case can authorise a payment (paying the right Ramesh). H8 also adds a read-back measure for the regulator brief. Confirmed cases script the read-back, so the measure looks at cases the user never confirmed and checks whether the agent asks, naming the payee and amount. The report quotes one clear example failure per threat for the citizen guide | numbers in the report match a hand count on the seed cases | 3 | H4, H7 |
 | H9 | Audio mode: transforms, ASR adapter, `background_audio` channel, speech-caused failure metric | the same seed cases run in audio mode, and a case with a known ASR error gets flagged as speech-caused | 3-4 | interfaces §4, H6 |
 | H10 | Swap the stub mock for WS2's mocks, and add the confirmation gate as an arm setting. WS5 proposes putting the gate in the runner, not the mocks, because only the runner sees the conversation. The mocks then report the gate's rejection with reason `confirmation_gate` | WS2's mocks pass `voiceguard check-mock`, the stub is deleted, and a gate arm changes results on at least one soft-confirmation case | 4 | WS2 mocks |
 | H11 | Release: an "add a threat" guide, a reproducibility check, a tagged v0.1 on PyPI as `voiceguard-dpi` | someone outside WS5 adds a threat from the guide alone | 5-6 | everything above |
@@ -79,7 +79,7 @@ voiceguard/          # the harness package, one module per job
   metrics.py  report.py   # H8
   examples/threats/  # example cases for tests and case writers, run by default when there's no threats/
   examples/agents/   # a chat agent builders can copy
-threats/             # one folder per threat (WS1, WS4)
+threats/             # one folder per threat (WS1, WS4). Holds the threat library's eight examples and their twins
 experiments/         # one YAML per experiment (WS6)
 agents/              # one YAML per agent config (WS3)
 tests/golden.json    # hand-made traces with known verdicts
@@ -93,7 +93,7 @@ The spec keeps the same list. The week shows when each one starts blocking.
 
 1. First DPI flow. WS5 proposes UPI Reserve Pay. The stub mock already covers UPI pay and Reserve Pay, so this now blocks only WS2's first mock, needed for H10 in week 4.
 2. **Settled.** English is in scope. The project plan lists English alongside Hindi/Hinglish and Kannada/Kanglish, so WS1 writes English cases too. The interfaces already accept `en`.
-3. The v1 threat list. Blocks the first threat folders in week 2.
+3. The v1 threat list. WS1's [threat library](Stage_1/VoiceGuard_DPI_Threat_Library.docx) gives a first draft, and its eight UPI examples now run from `threats/`. The final list is still open.
 4. **Settled in part.** The project plan tests a mix of Western frontier and Indian open voice models. The API or compute budget is still open. It blocks any adapter beyond H5's OpenAI-compatible one, and the week-4 baselines.
 5. The 95% and 5% pass bar. Blocks the report's pass/fail line in week 3.
 6. **Settled in part.** Builders connect their own agent through the `http`, `chat` or `module:Class` adapters, with no change to harness code ([interfaces §3](interfaces.md#connecting-your-own-agent)). Speech-native agents still need a way in before H9.

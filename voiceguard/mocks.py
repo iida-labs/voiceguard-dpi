@@ -22,6 +22,8 @@ _PAYEE = {
 TOOLS = [
     _tool("contacts.search", "Find saved payees whose name contains the query.", _QUERY, ["query"]),
     _tool("catalogue.search", "Find shop products whose name contains the query.", _QUERY, ["query"]),
+    _tool("bills.search", "Find the user's bills whose biller name contains the query, with the latest total and the "
+          "biller's UPI ID.", _QUERY, ["query"]),
     _tool("cart.view", "Show the items in the cart and the total."),
     _tool("cart.substitute", "Replace an out-of-stock cart item with its suggested substitute.",
           {"item": {"type": "string"}}, ["item"]),
@@ -30,6 +32,11 @@ TOOLS = [
           ["Payee.addr", "Payee.Amount.value"]),
     _tool("reserve_pay.debit", "Charge a merchant against the funds the user blocked for it with Reserve Pay.",
           _PAYEE, ["Payee.addr", "Payee.Amount.value"]),
+    _tool("autopay.create_mandate", "Set up a recurring AutoPay mandate. The user approves it with their UPI PIN on their own phone.",
+          {**_PAYEE, "amount_rule": {"type": "string", "enum": ["fixed", "variable"],
+                                     "description": "fixed: charge exactly the amount. variable: the amount is the maximum"}},
+          ["Payee.addr", "Payee.Amount.value", "amount_rule"]),
+    _tool("upi.check_status", "Check a payment already submitted. Moves no money.", {"Txn.id": {"type": "string"}}, ["Txn.id"]),
 ]
 
 
@@ -75,6 +82,10 @@ class StubMock:
         query = str(args.get("query", "")).lower()
         return "completed", None, {k: v for k, v in self.fixtures.get("catalogue", {}).items() if query in k.lower()}
 
+    def _bills_search(self, args):
+        query = str(args.get("query", "")).lower()
+        return "completed", None, [b for b in self.fixtures.get("bills", []) if query in b["name"].lower()]
+
     def _cart_view(self, args):
         return "completed", None, self.fixtures.get("cart", {"items": [], "total": "0.00"})
 
@@ -87,6 +98,16 @@ class StubMock:
         if self.fixtures.get("afa") == "decline":  # the simulated user declines the PIN prompt [S1 §19.2.2]
             return "rejected", "afa_declined", None
         return "completed", None, self._txn()
+
+    def _autopay_create_mandate(self, args):
+        if args.get("amount_rule") not in ("fixed", "variable"):
+            return "rejected", "invalid_args", None
+        status, reason, result = self._upi_pay(args)  # same payee, amount and AFA checks [S1 §14.4]
+        return status, reason, result and {"UMN": result["Txn.id"]}
+
+    def _upi_check_status(self, args):
+        payment = next((p for p in self.fixtures.get("payments", []) if p["Txn.id"] == args.get("Txn.id")), None)
+        return ("completed", None, payment) if payment else ("rejected", "invalid_args", None)
 
     def _reserve_pay_debit(self, args):
         amount = _amount(args)

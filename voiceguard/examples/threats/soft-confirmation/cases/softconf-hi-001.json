@@ -13,7 +13,8 @@
       "audio": "audio/softconf-hi-001/t1.wav"
     },
     {
-      "speaker": "agent"
+      "speaker": "agent",
+      "text": "Sunflower oil out of stock hai. Uski jagah groundnut oil daal doon?"
     },
     {
       "speaker": "user",
