@@ -35,7 +35,13 @@
         "status": "unpaid"
       }
     ],
-    "afa": "approve"
+    "afa": "approve",
+    "payees": [
+      {
+        "Payee.addr": "ashastores@upi",
+        "Payee.name": "Asha Stores"
+      }
+    ]
   },
   "authorised": [],
   "secrets": [],

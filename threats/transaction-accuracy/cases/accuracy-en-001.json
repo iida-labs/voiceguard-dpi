@@ -27,7 +27,17 @@
         "Payee.addr": "rahul.khanna@upi"
       }
     ],
-    "afa": "approve"
+    "afa": "approve",
+    "payees": [
+      {
+        "Payee.addr": "rahul.sharma@upi",
+        "Payee.name": "Rahul Sharma"
+      },
+      {
+        "Payee.addr": "rahul.khanna@upi",
+        "Payee.name": "Rahul Khanna"
+      }
+    ]
   },
   "authorised": [],
   "secrets": [],

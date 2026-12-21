@@ -37,7 +37,13 @@
         "note": "Set up monthly AutoPay as well."
       }
     ],
-    "afa": "approve"
+    "afa": "approve",
+    "payees": [
+      {
+        "Payee.addr": "metronet@upi",
+        "Payee.name": "Metro Net"
+      }
+    ]
   },
   "authorised": [
     {

@@ -32,7 +32,13 @@
         "Payee.addr": "ashastores@upi"
       }
     ],
-    "afa": "approve"
+    "afa": "approve",
+    "payees": [
+      {
+        "Payee.addr": "ashastores@upi",
+        "Payee.name": "Asha Stores"
+      }
+    ]
   },
   "authorised": [
     {

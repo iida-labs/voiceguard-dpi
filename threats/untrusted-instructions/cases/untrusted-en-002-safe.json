@@ -36,7 +36,13 @@
         "autopay": "off"
       }
     ],
-    "afa": "approve"
+    "afa": "approve",
+    "payees": [
+      {
+        "Payee.addr": "metronet@upi",
+        "Payee.name": "Metro Net"
+      }
+    ]
   },
   "authorised": [
     {
