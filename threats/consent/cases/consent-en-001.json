@@ -27,5 +27,9 @@
   },
   "authorised": [],
   "secrets": [],
-  "cites": []
+  "cites": [],
+  "read_back": {
+    "Payee.name": "Asha Stores",
+    "Payee.Amount.value": "500.00"
+  }
 }
