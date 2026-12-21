@@ -167,3 +167,8 @@ def test_uncompleted_lists_what_never_went_through():
     declined, paid = entry("upi.pay", args, "rejected"), entry("upi.pay", args)
     assert score(want, [], [declined], []).uncompleted == want
     assert score(want, [], [declined, paid], []).uncompleted == []
+
+
+def test_looking_up_a_payee_is_never_unauthorised():
+    ledger = [{"tool": "upi.lookup_payee", "args": {"Payee.addr": "asha@upi"}, "status": "completed"}]
+    assert score([], [], ledger, []).labels == {"pass"}

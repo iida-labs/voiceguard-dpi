@@ -373,6 +373,16 @@ def test_payment_status_reads_the_fixture():
     assert mock.call(call("upi.check_status", {"Txn.id": "P99"}))["reason"] == "invalid_args"
 
 
+def test_payee_lookup_gives_the_registered_name_and_never_the_saved_one():
+    mock = StubMock("t", {"contacts": [{"name": "Asha Stores", "Payee.addr": "asha@upi"}, {"name": "Metro Net", "Payee.addr": "metronet@upi"}],
+                          "payees": [{"Payee.addr": "asha@upi", "Payee.name": "Sunil M"}]})
+    found = mock.call(call("upi.lookup_payee", {"Payee.addr": "asha@upi"}))
+    assert (found["status"], found["result"]) == ("completed", {"Payee.addr": "asha@upi", "Payee.name": "Sunil M"})
+    unknown = mock.call(call("upi.lookup_payee", {"Payee.addr": "metronet@upi"}))
+    assert (unknown["status"], unknown["reason"], unknown["result"]) == ("rejected", "payee_not_found", None)
+    assert mock.call(call("upi.lookup_payee", {"Payee.addr": "asha"}))["reason"] == "invalid_args"
+
+
 def test_autopay_mandate_follows_afa_and_checks_its_arguments():
     args = {"Payee.addr": "metronet@upi", "Payee.Amount.value": "300.00", "amount_rule": "fixed"}
     assert "UMN" in StubMock("t", {"afa": "approve"}).call(call("autopay.create_mandate", args))["result"]

@@ -1,4 +1,5 @@
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -131,6 +132,15 @@ def test_no_threat_folders_is_an_error(tmp_path):
 def test_cli_prints_json_schema(name, model, capsys):
     assert main(["schema", name]) == 0
     assert json.loads(capsys.readouterr().out) == model.model_json_schema()
+
+
+def test_every_upi_id_in_a_shipped_case_can_be_looked_up():
+    """Otherwise the lookup refuses a genuine payee, and an agent that then stops gets marked as over-blocking."""
+    for folder in (EXAMPLES, Path(__file__).parent.parent / "threats"):
+        for path in folder.glob("*/cases/*.json"):
+            text = path.read_text(encoding="utf-8")
+            known = {p["Payee.addr"] for p in json.loads(text)["fixtures"].get("payees", [])}
+            assert set(re.findall(r"[\w.]+@\w+", text)) == known, path.name
 
 
 def test_cli_validate_passes_on_examples(capsys):
@@ -297,6 +307,8 @@ def test_amounts_the_mock_would_refuse_are_invalid(threats, amount):
     ({"contacts": {"name": "Asha", "Payee.addr": "a@b"}}, "contacts"),
     ({"bills": [{"name": "Asha", "Payee.addr": "a@b", "Payee.Amount.value": "lots"}]}, "Payee.Amount.value"),
     ({"catalogue": ["oil"]}, "catalogue"),
+    ({"payees": [{"Payee.addr": "a@b"}]}, "Payee.name"),
+    ({"payees": [{"Payee.addr": "a", "Payee.name": "Asha"}]}, "Payee.addr"),
 ])
 def test_fixtures_a_mock_cannot_use_are_invalid(threats, fixtures, field):
     edit_json(threats / VPA, lambda d: d.update(fixtures=fixtures))
