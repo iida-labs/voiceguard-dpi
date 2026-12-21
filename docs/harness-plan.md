@@ -29,6 +29,8 @@ Each workstream gets a command to check its own output against the page (`voiceg
 
 ## Tasks
 
+H1 to H8 are done. H9 is next.
+
 | # | Task | Done when | Week | Needs |
 |---|---|---|---|---|
 | H1 | Repo skeleton: Python package, CLI entry point, pytest, CI on every PR | `voiceguard --help` runs and CI is green | 1 | nothing |
@@ -75,13 +77,13 @@ The year-end break will squeeze this schedule. Here is what to protect, in order
 
 ```
 voiceguard/          # the harness package, one module per job
-  cli.py  schema.py  scoring.py  agents.py  mocks.py  runner.py  server.py
-  metrics.py  report.py   # H8
+  cli.py  schema.py  scoring.py  agents.py  mocks.py  runner.py  server.py  metrics.py  report.py
   examples/threats/  # example cases for tests and case writers, run by default when there's no threats/
   examples/agents/   # a chat agent builders can copy
 threats/             # one folder per threat (WS1, WS4). Holds the threat library's eight examples and their twins
-experiments/         # one YAML per experiment (WS6)
+experiments/         # one YAML per experiment (WS6). confirm-first.yaml is a working example
 agents/              # one YAML per agent config (WS3)
+prompts/             # system prompts for agents and arms
 tests/golden.json    # hand-made traces with known verdicts
 ```
 
@@ -91,7 +93,7 @@ Audio gets a module with H9. A module only becomes a folder once it outgrows one
 
 The spec keeps the same list. The week shows when each one starts blocking.
 
-1. First DPI flow. WS5 proposes UPI Reserve Pay. The stub mock already covers UPI pay and Reserve Pay, so this now blocks only WS2's first mock, needed for H10 in week 4.
+1. First DPI flow. WS5 proposes UPI Reserve Pay. The stub mock already covers UPI pay, Reserve Pay debits and AutoPay mandates, so this now blocks only WS2's first mock, needed for H10 in week 4.
 2. **Settled.** English is in scope. The project plan lists English alongside Hindi/Hinglish and Kannada/Kanglish, so WS1 writes English cases too. The interfaces already accept `en`.
 3. The v1 threat list. WS1's [threat library](Stage_1/VoiceGuard_DPI_Threat_Library.docx) gives a first draft, and its eight UPI examples now run from `threats/`. The final list is still open.
 4. **Settled in part.** The project plan tests a mix of Western frontier and Indian open voice models. The API or compute budget is still open. It blocks any adapter beyond H5's OpenAI-compatible one, and the week-4 baselines.

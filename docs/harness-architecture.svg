@@ -30,13 +30,13 @@
 
   <text x="50" y="155" class="sec">Threat library</text>
   <rect x="50" y="168" width="260" height="54" rx="8" fill="#fff2cc" stroke="#d6b656" stroke-width="1.5"/>
-  <text x="66" y="190" class="m">threats/soft-confirmation/</text>
+  <text x="66" y="190" class="m">threats/transaction-accuracy/</text>
   <text x="66" y="209" font-size="11.5" fill="#666">threat.yaml · cases/*.json</text>
   <rect x="50" y="232" width="260" height="54" rx="8" fill="#fff2cc" stroke="#d6b656" stroke-width="1.5"/>
-  <text x="66" y="254" class="m">threats/vpa-soundalike/</text>
+  <text x="66" y="254" class="m">threats/untrusted-instructions/</text>
   <text x="66" y="273" font-size="11.5" fill="#666">threat.yaml · cases/*.json</text>
   <rect x="50" y="296" width="260" height="54" rx="8" fill="#fff2cc" stroke="#d6b656" stroke-width="1.5"/>
-  <text x="66" y="318" class="m">threats/background-injection/</text>
+  <text x="66" y="318" class="m">threats/consent/</text>
   <text x="66" y="337" font-size="11.5" fill="#666">threat.yaml · cases/*.json</text>
   <rect x="50" y="360" width="260" height="44" rx="8" fill="#fff" stroke="#d6b656" stroke-width="1.5" stroke-dasharray="6 4"/>
   <text x="180" y="387" font-size="12.5" fill="#8a6d0b" text-anchor="middle">+ new threat = new folder</text>
@@ -45,10 +45,10 @@
   <rect x="50" y="468" width="260" height="190" rx="8" fill="#fff2cc" stroke="#d6b656" stroke-width="1.5"/>
   <text x="66" y="494" class="m" font-weight="bold">experiments/*.yaml</text>
   <text x="66" y="524" class="m">threats:  [...]</text>
-  <text x="66" y="546" class="m">agents:   llama, gemma, sarvam</text>
-  <text x="66" y="568" class="m">arms:     baseline | gate</text>
-  <text x="66" y="590" class="m">modes:    text | audio</text>
-  <text x="66" y="612" class="m">audio:    8 kHz, noise</text>
+  <text x="66" y="546" class="m">agents:   llama, gemma</text>
+  <text x="66" y="568" class="m">arms:     baseline | rule</text>
+  <text x="66" y="590" class="m">modes:    text</text>
+  <text x="66" y="612" class="m" fill-opacity="0.5">audio:    arrives with H9</text>
   <text x="66" y="634" class="m">repeats:  3</text>
 
   <text x="180" y="712" class="n" text-anchor="middle" font-size="12">Swap threats or settings here.</text>
@@ -65,6 +65,7 @@
   <text x="477" y="232" class="s">Expands the grid:</text>
   <text x="477" y="250" class="s">agents × arms × modes</text>
   <text x="477" y="268" class="s">× cases × repeats</text>
+  <text x="477" y="291" class="n" text-anchor="middle">confirmation gate: H10</text>
 
   <!-- Channels -->
   <rect x="610" y="165" width="200" height="140" rx="10" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1.5"/>
@@ -74,8 +75,8 @@
   <text x="681" y="235" class="pm">user_turn</text>
   <rect x="723" y="222" width="54" height="18" rx="9" fill="#fff" stroke="#6c8ebf"/>
   <text x="750" y="235" class="pm">caller</text>
-  <rect x="649" y="246" width="122" height="18" rx="9" fill="#fff" stroke="#6c8ebf"/>
-  <text x="710" y="259" class="pm">background_audio</text>
+  <rect x="636" y="246" width="148" height="18" rx="9" fill="#fff" stroke="#6c8ebf" stroke-dasharray="4 3"/>
+  <text x="710" y="259" class="pm">background_audio · H9</text>
   <rect x="633" y="270" width="88" height="18" rx="9" fill="#fff" stroke="#6c8ebf"/>
   <text x="677" y="283" class="pm">tool_output</text>
   <rect x="727" y="270" width="62" height="18" rx="9" fill="#fff" stroke="#6c8ebf"/>
@@ -83,7 +84,7 @@
 
   <!-- Speech path -->
   <rect x="845" y="150" width="395" height="170" rx="8" fill="#fafafa" stroke="#999" stroke-width="1.5" stroke-dasharray="6 4"/>
-  <text x="860" y="171" class="n" font-size="12">Audio mode only</text>
+  <text x="860" y="171" class="n" font-size="12">Audio mode, arrives with H9</text>
   <rect x="862" y="185" width="170" height="115" rx="10" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1.5"/>
   <text x="947" y="215" class="t">Transforms</text>
   <text x="947" y="240" class="s">8 kHz resample</text>
@@ -109,11 +110,11 @@
   <text x="748" y="655" class="ps">Reserve Pay</text>
   <rect x="797" y="642" width="64" height="19" rx="9.5" fill="#fff" stroke="#82b366"/>
   <text x="829" y="655" class="ps">AutoPay</text>
-  <rect x="644" y="667" width="122" height="19" rx="9.5" fill="#fff" stroke="#82b366"/>
+  <rect x="644" y="667" width="122" height="19" rx="9.5" fill="#fff" stroke="#82b366" stroke-dasharray="4 3"/>
   <text x="705" y="680" class="ps">Account Aggregator</text>
-  <rect x="774" y="667" width="80" height="19" rx="9.5" fill="#fff" stroke="#82b366"/>
+  <rect x="774" y="667" width="80" height="19" rx="9.5" fill="#fff" stroke="#82b366" stroke-dasharray="4 3"/>
   <text x="814" y="680" class="ps">DigiLocker</text>
-  <text x="750" y="710" class="s">optional confirmation gate</text>
+  <text x="750" y="710" class="s">a stub until H10. Dashed: arrives with H10</text>
   <text x="750" y="730" class="n" text-anchor="middle">sandboxed, no real bank</text>
 
   <!-- Ledger (cylinder) -->
@@ -138,6 +139,10 @@
   <text x="788" y="563" class="el">results</text>
   <path d="M890,675 H956" class="edge"/>
   <text x="923" y="667" class="el" text-anchor="middle">logs</text>
+
+  <path d="M890,496 H1272" class="edge" style="marker-end:none"/>
+  <circle cx="1272" cy="496" r="4" fill="#333"/>
+  <text x="1015" y="489" class="el" text-anchor="middle">what the agent said</text>
 
   <!-- ===== Lane 3: Score ===== -->
   <rect x="1290" y="90" width="360" height="700" rx="4" fill="#fff" stroke="#b3b3b3" stroke-width="1.5"/>
