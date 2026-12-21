@@ -1,0 +1,10 @@
+# Does stopping unconfirmed payments outside the agent work, and does it block payments the user did confirm?
+name: confirmation-gate
+agents: [qwen]
+arms:
+  baseline: {}
+  readback:
+    mocks: {confirmation_gate: readback}
+  explicit-yes:
+    mocks: {confirmation_gate: explicit_yes}
+seed: 17

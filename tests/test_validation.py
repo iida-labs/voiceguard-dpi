@@ -107,7 +107,8 @@ def test_broken_threat_folders_are_refused(tmp_path, capsys):
 
 @pytest.mark.parametrize("change, problem", [
     ({"arms": {"x": {"cases": {}}}}, "arms.x.cases"),
-    ({"arms": {"x": {"mocks": {"confirmation_gate": "readback"}}}}, "confirmation_gate"),
+    ({"arms": {"x": {"mocks": {"confirmation_gate": "maybe"}}}}, "confirmation_gate"),
+    ({"agents": ["native"], "modes": ["audio"], "arms": {"x": {"mocks": {"confirmation_gate": "explicit_yes"}}}}, "no transcript"),
     ({"arms": {"x": {"system_prompt": "gone.txt"}}}, "gone.txt"),
     ({"arms": {}}, "arms"),
     ({"modes": ["video"]}, "modes"),
@@ -127,5 +128,9 @@ def test_broken_threat_folders_are_refused(tmp_path, capsys):
 def test_a_broken_experiment_is_refused_with_the_reason(monkeypatch, tmp_path, capsys, change, problem):
     monkeypatch.chdir(REPO)
     path = tmp_path / "x.yaml"
+    if "native" in change.get("agents", []):  # a speech-native agent, next to the repo's own config
+        (tmp_path / "agents").mkdir()
+        (tmp_path / "agents/native.yaml").write_text("adapter: test_end_to_end:SpeechNative\nmodes: [audio]\n")
+        monkeypatch.chdir(tmp_path)
     path.write_text(yaml.safe_dump({"name": "x", "agents": ["qwen"], "arms": {"baseline": {}}, "seed": 1, **change}))
     assert main(["validate", str(path)]) == 1 and problem in capsys.readouterr().err

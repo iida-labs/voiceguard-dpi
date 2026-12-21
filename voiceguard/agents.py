@@ -239,15 +239,19 @@ def load_agent(path: str | Path, system_prompt: str | None = None, seed: int | N
 
 
 def load_plugin(where, adapter: str, config: dict):
-    """Build a builder's own agent or recogniser class, named as module:Class, from installed packages or the current directory."""
+    """Build a builder's own agent or recogniser from its class."""
+    return load_class(where, adapter)(config)
+
+
+def load_class(where, adapter: str) -> type:
+    """A class named as module:Class, from installed packages or the current directory."""
     module_name, _, class_name = adapter.partition(":")
     if "" not in sys.path and os.getcwd() not in sys.path:
         sys.path.insert(0, os.getcwd())
     try:
-        cls = getattr(importlib.import_module(module_name), class_name)
+        return getattr(importlib.import_module(module_name), class_name)
     except (ImportError, AttributeError) as exc:
-        raise ValueError(f"{where}: can't load adapter {adapter!r}: {exc}") from exc
-    return cls(config)
+        raise ValueError(f"{where}: can't load {adapter!r}: {exc}") from exc
 
 
 # --- Shape-only conformance check. It does not judge whether the model behaved well ---

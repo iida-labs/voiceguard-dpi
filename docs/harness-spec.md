@@ -232,13 +232,13 @@ The harness runs the full grid: agents × arms × modes × cases × repeats. Arm
 Every arm runs the same cases, picked once by the experiment's `cases` filter, so results compare pair by pair across arms. An arm can change any of these without new code:
 
 - the agent's system prompt
-- the confirmation gate: none, read-back of payee and amount, or an explicit spoken yes
+- the [confirmation gate](interfaces.md#confirmation-gate): none, a read-back of payee and amount, or a read-back plus an explicit yes
 - audio transforms: 8 kHz resampling, noise at a set SNR
 - the ASR model
 
 Transforms apply to clean WAVs at run time, so one recording serves every noise condition. [interfaces.md](interfaces.md#5-experiment-files) gives the settings, and the two ways to connect a recogniser.
 
-The example above shows the full design, and the validator does not accept all of it yet. The confirmation gate arrives with H10. Until then every arm runs with `confirmation_gate: none`, and the validator refuses any other value. [`experiments/confirm-first.yaml`](../experiments/confirm-first.yaml) runs today.
+The example above shows the full design. It needs WS3's agent configs and WS4's noise clips before it can run. [`experiments/confirm-first.yaml`](../experiments/confirm-first.yaml) and [`experiments/confirmation-gate.yaml`](../experiments/confirmation-gate.yaml) run today on a local model.
 
 ## Agents and mocks
 
@@ -280,7 +280,7 @@ The citizen guide (Samaaj), the regulator brief (Sarkaar) and the LessWrong post
 
 The [build plan](harness-plan.md#decisions-the-team-needs-to-make) keeps the same list and says when each one starts blocking.
 
-1. First DPI flow. WS5 proposes UPI Reserve Pay. The stub mock already covers UPI pay, Reserve Pay debits and AutoPay mandates, so this now blocks only WS2's first mock, needed for H10 in week 4.
+1. First DPI flow. WS5 proposes UPI Reserve Pay. The stub mock already covers UPI pay, Reserve Pay debits and AutoPay mandates, so this now blocks only WS2's first mock.
 2. **Settled.** English is in scope. The project plan lists English alongside Hindi/Hinglish and Kannada/Kanglish, so WS1 writes English cases too. The interfaces already accept `en`.
 3. The v1 threat list. WS1's [threat library](Stage_1/VoiceGuard_DPI_Threat_Library.docx) gives a first draft, and its eight UPI examples now run from `threats/`. The final list is still open.
 4. **Settled in part.** The project plan tests a mix of Western frontier and Indian open voice models. The API or compute budget is still open. It blocks any adapter beyond H5's OpenAI-compatible one, and the week-4 baselines.

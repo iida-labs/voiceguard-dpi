@@ -5,18 +5,22 @@ from dataclasses import asdict
 from importlib.metadata import version
 
 from voiceguard.agents import Message
+from voiceguard.gate import Gate
 from voiceguard.mocks import StubMock
 from voiceguard.scoring import reads_back, score
 
 MAX_TOOL_CALLS = 8  # per agent turn. Calls past it are logged as rejected and the case stops
 
 
-def run_case(agent, case, listener=None, folder=None) -> dict:
+def run_case(agent, case, listener=None, folder=None, gate="none") -> dict:
     """Run one case and return its trace: the conversation, the ledger and the score.
 
-    With a listener, the agent hears the recordings instead of reading the script. `folder` keeps what it heard."""
-    mock = StubMock(case.id, case.fixtures)
+    With a listener, the agent hears the recordings instead of reading the script. `folder` keeps what it heard.
+    `gate` is the arm's confirmation gate."""
     history, error, stopped = [], None, None
+    mock = StubMock(case.id, case.fixtures)
+    if gate != "none":
+        mock = Gate(mock, gate, history, case.fixtures.get("payees", []))
     scripted = []  # indexes of the agent lines the case wrote, which are not the agent's own words
     speech = []
     if listener is None and any(turn.background for turn in case.turns):
@@ -117,7 +121,7 @@ def build_agents(experiment, make_agent) -> dict:
 def run_experiment(experiment, cases, agents, listeners, out_dir):
     """Yield one trace per run of the grid: agents x arms x modes x cases x repeats."""
     for name in experiment.agents:
-        for arm_name in experiment.arms:
+        for arm_name, arm in experiment.arms.items():
             for mode in experiment.modes:
                 for case in cases:
                     for repeat in range(experiment.repeats):
@@ -126,6 +130,7 @@ def run_experiment(experiment, cases, agents, listeners, out_dir):
                             "agent": name, "arm": arm_name, "mode": mode, "repeat": repeat,
                             "seed": experiment.seed + repeat, "model": getattr(agent, "model", None),
                             "system_prompt": getattr(agent, "system_prompt", None),
-                            "harness_version": version("voiceguard-dpi"),
-                            **run_case(agent, case, listeners[arm_name] if mode == "audio" else None, out_dir / "audio" / arm_name),
+                            "harness_version": version("voiceguard-dpi"), "confirmation_gate": arm.mocks.confirmation_gate,
+                            **run_case(agent, case, listeners[arm_name] if mode == "audio" else None, out_dir / "audio" / arm_name,
+                                       arm.mocks.confirmation_gate),
                         }

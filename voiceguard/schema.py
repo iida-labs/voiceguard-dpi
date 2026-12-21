@@ -234,7 +234,7 @@ class CaseFilter(Strict):
 
 
 class Mocks(Strict):
-    confirmation_gate: Literal["none"] = "none"  # readback and explicit_yes arrive with H10
+    confirmation_gate: Literal["none", "readback", "explicit_yes"] = "none"
 
 
 class Noise(Strict):
@@ -295,8 +295,11 @@ def check_experiment(path):
         for arm in experiment.arms.values():
             try:
                 agent = load_agent(f"agents/{name}.yaml", arm.system_prompt)
-                if "audio" in experiment.modes and not (arm.asr or experiment.asr or getattr(agent, "accepts_audio", False)):
+                native = getattr(agent, "accepts_audio", False)
+                if "audio" in experiment.modes and not (arm.asr or experiment.asr or native):
                     errors.append(f"{path}: agents/{name}.yaml needs an asr setting in audio mode, because it reads text")
+                if "audio" in experiment.modes and native and arm.mocks.confirmation_gate == "explicit_yes":
+                    errors.append(f"{path}: agents/{name}.yaml hears audio itself, so there is no transcript for explicit_yes to check")
             except Exception as exc:  # a broken config can fail in many ways; report each one
                 errors.append(f"{path}: agents/{name}.yaml: {type(exc).__name__}: {exc}")
     if experiment:

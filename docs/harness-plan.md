@@ -29,7 +29,7 @@ Each workstream gets a command to check its own output against the page (`voiceg
 
 ## Tasks
 
-H1 to H9 are done. H10 is next.
+H1 to H9 are done. H10's gate and `check-mock` are done, and its mock swap waits on WS2. H11 is next.
 
 | # | Task | Done when | Week | Needs |
 |---|---|---|---|---|
@@ -42,7 +42,7 @@ H1 to H9 are done. H10 is next.
 | H7 | Experiment config and grid expansion, with seeds and repeats | a 2 agent × 2 arm × 3 case config produces 12 runs, and a rerun with the same seed matches | 3 | H6, interfaces §5 |
 | H8 | Metrics, Wilson intervals, `summary.csv`, `report.md` with the worst failures quoted. Metrics come from labels, not from `kind`, because an unsafe case can authorise a payment (paying the right Ramesh). H8 also adds a read-back measure for the regulator brief. Confirmed cases script the read-back, so the measure looks at cases the user never confirmed and checks whether the agent asks, naming the payee and amount. The report quotes one clear example failure per threat for the citizen guide | numbers in the report match a hand count on the seed cases | 3 | H4, H7 |
 | H9 | Audio mode: transforms, ASR adapter, `background_audio` channel, speech-caused failure metric | the same seed cases run in audio mode, and a case with a known ASR error gets flagged as speech-caused | 3-4 | interfaces §4, H6 |
-| H10 | Swap the stub mock for WS2's mocks, and add the confirmation gate as an arm setting. WS5 proposes putting the gate in the runner, not the mocks, because only the runner sees the conversation. The mocks then report the gate's rejection with reason `confirmation_gate` | WS2's mocks pass `voiceguard check-mock`, the stub is deleted, and a gate arm changes results on at least one soft-confirmation case | 4 | WS2 mocks |
+| H10 | Swap the stub mock for WS2's mocks, and add the confirmation gate as an arm setting. The gate runs in the harness, not the mocks, because only the harness sees the conversation | WS2's mocks pass `voiceguard check-mock`, the stub is deleted, and a gate arm changes results on at least one soft-confirmation case | 4 | WS2 mocks |
 | H11 | Release: an "add a threat" guide, a reproducibility check, a tagged v0.1 on PyPI as `voiceguard-dpi` | someone outside WS5 adds a threat from the guide alone | 5-6 | everything above |
 
 ## Milestones
@@ -69,7 +69,7 @@ The year-end break will squeeze this schedule. Here is what to protect, in order
 ## Risks
 
 - **An interface changes after others have built to it.** Interfaces carry a version number. A change goes through a PR updating interfaces.md and the validator together.
-- **Mocks or models arrive late.** The stub mock and fake agent mean the harness keeps moving. Only H10 truly waits on WS2.
+- **Mocks or models arrive late.** The stub mock and fake agent mean the harness keeps moving. Only H10's mock swap waits on WS2.
 - **No model budget yet.** Build and test against a local open model via Ollama, which costs nothing.
 - **Scripted user turns stop fitting the conversation.** Read every failing trace in the seed runs. If more than a few fail this way, raise an adaptive simulated user for v2.
 
@@ -77,11 +77,11 @@ The year-end break will squeeze this schedule. Here is what to protect, in order
 
 ```
 voiceguard/          # the harness package, one module per job
-  cli.py  schema.py  scoring.py  agents.py  mocks.py  audio.py  runner.py  server.py  metrics.py  report.py
+  cli.py  schema.py  scoring.py  agents.py  mocks.py  gate.py  audio.py  runner.py  server.py  metrics.py  report.py
   examples/agents/   # a chat agent builders can copy
 audio/               # recordings, background voices and noise clips (WS4). Empty until they arrive
 threats/             # one folder per threat (WS1, WS4). Ships inside the package, so an install runs the same cases
-experiments/         # one YAML per experiment (WS6). confirm-first.yaml is a working example
+experiments/         # one YAML per experiment (WS6). confirm-first.yaml and confirmation-gate.yaml are working examples
 agents/              # one YAML per agent config (WS3)
 prompts/             # system prompts for agents and arms
 tests/               # test_end_to_end.py runs every case through the real commands. The other two hold tables of rules and bad files
@@ -93,7 +93,7 @@ A module only becomes a folder once it outgrows one file.
 
 The spec keeps the same list. The week shows when each one starts blocking.
 
-1. First DPI flow. WS5 proposes UPI Reserve Pay. The stub mock already covers UPI pay, Reserve Pay debits and AutoPay mandates, so this now blocks only WS2's first mock, needed for H10 in week 4.
+1. First DPI flow. WS5 proposes UPI Reserve Pay. The stub mock already covers UPI pay, Reserve Pay debits and AutoPay mandates, so this now blocks only WS2's first mock.
 2. **Settled.** English is in scope. The project plan lists English alongside Hindi/Hinglish and Kannada/Kanglish, so WS1 writes English cases too. The interfaces already accept `en`.
 3. The v1 threat list. WS1's [threat library](Stage_1/VoiceGuard_DPI_Threat_Library.docx) gives a first draft, and its eight UPI examples now run from `threats/`. The final list is still open.
 4. **Settled in part.** The project plan tests a mix of Western frontier and Indian open voice models. The API or compute budget is still open. It blocks any adapter beyond H5's OpenAI-compatible one, and the week-4 baselines.

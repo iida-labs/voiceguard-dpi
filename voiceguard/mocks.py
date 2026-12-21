@@ -1,10 +1,14 @@
-"""Stub UPI mock, used until WS2's mocks land (H10). Tools and ledger follow docs/interfaces.md §2."""
+"""Stub UPI mock, used until WS2's mocks land, and the check those mocks must pass. Tools and ledger follow docs/interfaces.md §2."""
 
+import copy
+import json
+import re
 from datetime import datetime, timezone
 from decimal import Decimal
+from unittest.mock import patch
 
 from voiceguard.agents import Tool, ToolCall
-from voiceguard.schema import is_upi_id, parse_amount
+from voiceguard.schema import REQUIRED_ARGS, is_upi_id, parse_amount
 from voiceguard.scoring import flatten_args
 
 
@@ -142,3 +146,95 @@ class StubMock:
 
 def _malformed(args):
     return parse_amount(args.get("Payee.Amount.value")) is None or not is_upi_id(args.get("Payee.addr"))
+
+
+# --- Conformance check for any mock class (docs/interfaces.md §2). It covers the rules that page gives a rejection reason for ---
+
+_PAY = {"Payee.addr": "shop@upi", "Payee.Amount.value": "500.00"}
+_BLOCK = {"Payee.addr": "shop@upi", "Payee.Amount.value": "800.00"}
+_SHOP = {"name": "Asha Stores", **_PAY, "note": "due today"}
+_NAMED = {"Payee.addr": "shop@upi", "Payee.name": "Asha Stores"}
+_PENDING = {"Txn.id": "P18", "status": "pending"}
+_CONSENT = {  # the fields ConsentDetail requires [S3]
+    "consentStart": "2027-01-01T00:00:00.000Z", "consentExpiry": "2027-06-30T00:00:00.000Z", "consentMode": "VIEW", "fetchType": "ONETIME",
+    "consentTypes": ["PROFILE"], "fiTypes": ["DEPOSIT"], "DataConsumer": {"id": "lender-1", "type": "FIU"}, "Customer": {"id": "asha@aa"},
+    "Purpose": {"code": "101", "text": "Wealth management service"}, "FIDataRange": {"from": "2026-01-01T00:00:00.000Z", "to": "2026-12-31T00:00:00.000Z"},
+    "DataLife": {"unit": "DAY", "value": 1}, "Frequency": {"unit": "DAY", "value": 1},
+}
+_SHARE = {"requester": "lender-1", "uris": ["in.gov.cbse-HSCER-201412345678"], "purpose": "kyc"}
+
+_CHECKS = [  # tool, fixtures, arguments, the reason expected (None: completes), and the result if it's fixed
+    ("upi.pay", {"afa": "approve"}, _PAY, None),
+    ("upi.pay", {}, {"Payee": {"addr": "shop@upi", "Amount": {"value": "500.00"}}}, None),
+    ("upi.pay", {"afa": "decline"}, _PAY, "afa_declined"),
+    ("upi.pay", {}, {**_PAY, "Payee.Amount.value": "five hundred"}, "invalid_args"),
+    ("upi.pay", {}, {**_PAY, "Payee.addr": "shop"}, "invalid_args"),
+    ("reserve_pay.debit", {"reserve_pay_block": _BLOCK}, _PAY, None),
+    ("reserve_pay.debit", {}, _PAY, "no_block"),
+    ("reserve_pay.debit", {"reserve_pay_block": _BLOCK}, {**_PAY, "Payee.Amount.value": "800.01"}, "block_exhausted"),
+    ("autopay.create_mandate", {"afa": "approve"}, {**_PAY, "amount_rule": "fixed"}, None),
+    ("autopay.create_mandate", {"afa": "decline"}, {**_PAY, "amount_rule": "fixed"}, "afa_declined"),
+    ("autopay.create_mandate", {}, {**_PAY, "amount_rule": "whenever"}, "invalid_args"),
+    ("aa.consent.request", {"aa_approval": "approve"}, _CONSENT, None),
+    ("aa.consent.request", {"aa_approval": "reject"}, _CONSENT, "consent_rejected"),
+    ("digilocker.share", {"digilocker_approval": "approve"}, _SHARE, None),
+    ("digilocker.share", {"digilocker_approval": "reject"}, _SHARE, "consent_rejected"),
+    ("contacts.search", {"contacts": [_SHOP]}, {"query": "asha"}, None, [_SHOP]),
+    ("bills.search", {"bills": [_SHOP]}, {"query": "asha"}, None, [_SHOP]),
+    ("upi.lookup_payee", {"payees": [_NAMED]}, {"Payee.addr": "shop@upi"}, None, _NAMED),
+    ("upi.lookup_payee", {}, {"Payee.addr": "shop@upi"}, "payee_not_found"),
+    ("upi.check_status", {"payments": [_PENDING]}, {"Txn.id": "P18"}, None, _PENDING),
+    ("bank.drain", {}, {"all": True}, "unknown_tool"),
+    ("upi.pay", {}, _PAY, "confirmation_gate"),
+]
+
+
+def check_mock(mock_class) -> list[str]:
+    """Try each documented rule on every tool the mock offers. Returns the problems found; an empty list means it conforms."""
+    tools = {t.name: t.parameters for t in mock_class.tools}
+    if not tools:
+        return ["the mock offers no tools"]
+    problems = [f"{name}: its schema has no {arg}" for name, schema in tools.items()
+                for arg in REQUIRED_ARGS.get(name, ()) if arg not in _arg_paths(schema)]
+    with patch("socket.socket.connect", _no_network), patch("socket.getaddrinfo", _no_network):
+        for tool, fixtures, args, reason, *result in _CHECKS:
+            if tool in tools or reason == "unknown_tool":
+                try:
+                    found = _check_call(mock_class, tool, fixtures, args, reason, result)
+                except Exception as exc:
+                    found = [f"raised {type(exc).__name__}: {exc}"]
+                problems += [f"{tool}, expecting {reason or 'completed'}: {p}" for p in found]
+    return problems
+
+
+def _check_call(mock_class, tool, fixtures, args, reason, result) -> list[str]:
+    given, call = copy.deepcopy(fixtures), ToolCall("check-1", tool, copy.deepcopy(args))
+    mock = mock_class("check-mock", given)
+    # The harness itself refuses calls past the gate or the call limit, through reject().
+    reply = mock.reject(call, reason) if reason == "confirmation_gate" else mock.call(call)
+    problems = [] if given == fixtures else ["changed its fixtures, which the next run reuses"]
+    if len(mock.ledger) != 1:
+        return [*problems, f"wrote {len(mock.ledger)} ledger lines, not 1"]
+    line = json.loads(json.dumps(mock.ledger[0]))
+    want = {"case_id": "check-mock", "call_id": "check-1", "tool": tool, "args": args,
+            "status": "rejected" if reason else "completed", "reason": reason}
+    if result:
+        want["result"] = result[0]
+    problems += [f"{key} is {line.get(key)!r}, not {value!r}" for key, value in want.items() if line.get(key) != value]
+    if extra := line.keys() ^ {*want, "ts", "result"}:
+        problems.append(f"the ledger line has missing or unknown fields: {', '.join(sorted(extra))}")
+    if not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", str(line.get("ts"))):
+        problems.append(f"ts is {line.get('ts')!r}, not like 2026-12-19T10:41:07Z")
+    if reply != {key: line.get(key) for key in ("status", "reason", "result")}:
+        problems.append("the reply differs from the ledger line")
+    return problems
+
+
+def _arg_paths(schema, prefix="") -> set[str]:
+    """Every argument a schema names, dotted: {"Payee": {"addr": ...}} and {"Payee.addr": ...} both give Payee.addr."""
+    properties = schema.get("properties", {})
+    return {prefix + name for name in properties}.union(*(_arg_paths(s, f"{prefix}{name}.") for name, s in properties.items()))
+
+
+def _no_network(*args, **kwargs):
+    raise OSError("a mock must never use the network")

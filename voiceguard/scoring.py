@@ -148,11 +148,11 @@ def reads_back(expected: dict, agent_texts: list[str]) -> bool:
 
     Asking means ending in a question mark, or "confirm" as a request: "Please confirm ₹500 to Asha Stores".
     """
-    name = _words(expected["Payee.name"])
+    name = normalise_words(expected["Payee.name"])
     amount = Decimal(expected["Payee.Amount.value"])
     sentences = [s for text in agent_texts for s in _SENTENCE_END.split(text.translate(_NATIVE_DIGITS))]
     return any(
-        name in _words(s)
+        name in normalise_words(s)
         and _ASKS.search(s)
         and any(Decimal(n.replace(",", "")) == amount for n in re.findall(r"\d[\d,]*(?:\.\d+)?", s))
         for s in sentences
@@ -171,5 +171,5 @@ def _in_rupees(amount: re.Match) -> str:
     return re.search(r"\d[\d,]*(?:\.\d+)?", amount[0])[0] + " rupees"
 
 
-def _words(text: str) -> str:
+def normalise_words(text: str) -> str:
     return " " + " ".join(re.findall(r"\w+", text.lower())) + " "  # padded, so "Asha" isn't found inside "Natasha"

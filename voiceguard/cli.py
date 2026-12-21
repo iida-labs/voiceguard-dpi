@@ -40,6 +40,9 @@ def main(argv=None):
     check = sub.add_parser("check-agent", help="run a tiny conformance conversation against an agent config")
     check.add_argument("config", help="path to agents/<name>.yaml")
 
+    check_mock = sub.add_parser("check-mock", help="check a mock class against the tool and ledger rules in docs/interfaces.md")
+    check_mock.add_argument("mock", help="the class, as module:Class")
+
     schema = sub.add_parser("schema", help="print the JSON Schema for case or threat files")
     schema.add_argument("kind", choices=["case", "threat"])
 
@@ -60,6 +63,8 @@ def main(argv=None):
         return run_serve(args.case, args.port, _threats(args.threats))
     if args.command == "check-agent":
         return run_check_agent(args.config)
+    if args.command == "check-mock":
+        return run_check_mock(args.mock)
     if args.command == "schema":
         from voiceguard.schema import Case, Threat
 
@@ -222,4 +227,20 @@ def run_check_agent(config):
         print("\n".join(problems), file=sys.stderr)
         return 1
     print(f"OK: {config} conforms to the agent interface")
+    return 0
+
+
+def run_check_mock(name):
+    from voiceguard.agents import load_class
+    from voiceguard.mocks import check_mock
+
+    try:
+        mock_class = load_class("check-mock", name)
+        problems = check_mock(mock_class)
+    except Exception as exc:  # a broken module can fail in many ways
+        problems = [f"{type(exc).__name__}: {exc}"]
+    if problems:
+        print("\n".join(problems), file=sys.stderr)
+        return 1
+    print(f"OK: {name} offers {len(mock_class.tools)} tools and follows the ledger rules")
     return 0
