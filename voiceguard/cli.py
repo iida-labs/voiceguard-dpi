@@ -3,7 +3,9 @@ import json
 import sys
 from pathlib import Path
 
-EXAMPLES = Path(__file__).parent / "examples" / "threats"
+BUNDLED = Path(__file__).parent / "threats"  # the repo's threats/, copied here when the package is built
+if not BUNDLED.exists():  # running from a clone
+    BUNDLED = Path(__file__).parent.parent / "threats"
 
 
 def main(argv=None):
@@ -85,10 +87,10 @@ def run_validate(paths):
 
 
 def _threats(paths):
-    """Fall back to the examples shipped in the package when the default threats/ folder doesn't exist."""
+    """Fall back to the cases shipped in the package when the default threats/ folder doesn't exist."""
     if paths == ["threats"] and not Path("threats").exists():
-        print(f"no threats/ folder here, so using the bundled examples in {EXAMPLES}", file=sys.stderr)
-        return [EXAMPLES]
+        print(f"no threats/ folder here, so using the bundled cases in {BUNDLED}", file=sys.stderr)
+        return [BUNDLED]
     return paths
 
 

@@ -36,7 +36,7 @@ H1 to H8 are done. H9 is next.
 | H1 | Repo skeleton: Python package, CLI entry point, pytest, CI on every PR | `voiceguard --help` runs and CI is green | 1 | nothing |
 | H2 | Case schema and validator, plus `voiceguard schema case` printing the JSON Schema for case writers | 4 example cases (the first two pairs) pass `voiceguard validate`. A broken case fails with an error naming the field | 1-2 | interfaces §1 |
 | H3 | Threat loader | adding a folder under `threats/` makes it show in `voiceguard list threats`, with no code change | 2 | H2 |
-| H4 | Scorer: A/T/C matching and the five labels | about 10 hand-made golden traces, at least one per label, all score as expected | 2 | H2, interfaces §2 |
+| H4 | Scorer: A/T/C matching and the five labels | a table of small ledgers, at least one per label, all score as expected | 2 | H2, interfaces §2 |
 | H5 | Agent interface, scripted fake agent, OpenAI-compatible adapter | the fake agent and one local model (via Ollama) both answer a text case and pass `voiceguard check-agent` | 2 | interfaces §3 |
 | H6 | Runner in text mode, with the `user_turn`, `tool_output`, `history` and `caller` channels, against a stub UPI mock | `voiceguard run` takes the 4 example cases (the first two pairs) end to end and writes `traces.jsonl` | 2-3 | H3, H4, H5 |
 | H7 | Experiment config and grid expansion, with seeds and repeats | a 2 agent × 2 arm × 3 case config produces 12 runs, and a rerun with the same seed matches | 3 | H6, interfaces §5 |
@@ -52,7 +52,7 @@ Each one lines up with a milestone in the project plan.
 | Week | Harness milestone | Project milestone it serves |
 |---|---|---|
 | 1 | spec and interfaces published, H1 and H2 started | harness spec shared |
-| 2 | scorer passes golden traces, fake agent runs end to end | mock service and first agent running, 20 seed cases |
+| 2 | scorer passes its table of verdicts, fake agent runs end to end | mock service and first agent running, 20 seed cases |
 | 3 | **harness v1:** 20 seed cases scored on one real agent in text mode, report generated | harness v1 scoring seed cases |
 | 4 | audio mode works, and WS6 runs baselines without help from WS5 | full dataset, baseline runs |
 | 5 | confirmation-gate arm runs, A/B report | mitigation experiment |
@@ -78,13 +78,12 @@ The year-end break will squeeze this schedule. Here is what to protect, in order
 ```
 voiceguard/          # the harness package, one module per job
   cli.py  schema.py  scoring.py  agents.py  mocks.py  runner.py  server.py  metrics.py  report.py
-  examples/threats/  # example cases for tests and case writers, run by default when there's no threats/
   examples/agents/   # a chat agent builders can copy
-threats/             # one folder per threat (WS1, WS4). Holds the threat library's eight examples and their twins
+threats/             # one folder per threat (WS1, WS4). Ships inside the package, so an install runs the same cases
 experiments/         # one YAML per experiment (WS6). confirm-first.yaml is a working example
 agents/              # one YAML per agent config (WS3)
 prompts/             # system prompts for agents and arms
-tests/golden.json    # hand-made traces with known verdicts
+tests/               # test_end_to_end.py runs every case through the real commands. The other two hold tables of rules and bad files
 ```
 
 Audio gets a module with H9. A module only becomes a folder once it outgrows one file.

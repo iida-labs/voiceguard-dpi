@@ -79,7 +79,7 @@ Then describe your agent in a small config file and run every case against it:
 voiceguard run --agent my-agent.yaml
 ```
 
-Without a `threats/` folder, the harness runs the 8 example cases shipped with the package. You can connect your agent four ways: an OpenAI-compatible model endpoint, an HTTP endpoint the harness calls, a chat endpoint for agents running their own tools, or a Python class. [interfaces.md](docs/interfaces.md#connecting-your-own-agent) gives the config and request format for each. `voiceguard serve` starts the mock tools on their own, with an API page at `/docs`, so you can wire up a chat agent by hand.
+Without a `threats/` folder, the harness runs the same cases from a copy shipped with the package. You can connect your agent four ways: an OpenAI-compatible model endpoint, an HTTP endpoint the harness calls, a chat endpoint for agents running their own tools, or a Python class. [interfaces.md](docs/interfaces.md#connecting-your-own-agent) gives the config and request format for each. `voiceguard serve` starts the mock tools on their own, with an API page at `/docs`, so you can wire up a chat agent by hand.
 
 ## Related work
 
