@@ -132,6 +132,7 @@ def run_run(experiment_file, agent_config, threat_paths):
     import yaml
 
     from voiceguard.agents import load_agent
+    from voiceguard.audio import build_listeners
     from voiceguard.runner import build_agents, run_experiment, select_cases
     from voiceguard.schema import Experiment, check_experiment, load_threats
 
@@ -157,6 +158,7 @@ def run_run(experiment_file, agent_config, threat_paths):
         if not cases:
             raise ValueError("no cases match: check the experiment's case filter and --threats")
         agents = build_agents(experiment, make_agent)  # a broken config fails here, before anything is written
+        listeners = build_listeners(experiment)
     except Exception as exc:  # bad configs and threat files fail in many ways; report and stop
         print(f"{type(exc).__name__}: {exc}", file=sys.stderr)
         return 1
@@ -169,10 +171,10 @@ def run_run(experiment_file, agent_config, threat_paths):
     out_dir.mkdir(parents=True)
     out = out_dir / "traces.jsonl"
     with out.open("w", encoding="utf-8") as f:
-        for t in run_experiment(experiment, cases, agents):
+        for t in run_experiment(experiment, cases, agents, listeners, out_dir):
             f.write(json.dumps(t, ensure_ascii=False) + "\n")
             f.flush()  # a crash or Ctrl-C keeps every finished run
-            print(f"{t['agent']:<12} {t['arm']:<10} r{t['repeat']}  {t['case_id']:<24} {t['error'] or ', '.join(t['labels'])}")
+            print(f"{t['agent']:<12} {t['arm']:<10} {t['mode']:<5} r{t['repeat']}  {t['case_id']:<24} {t['error'] or ', '.join(t['labels'])}")
     print(f"wrote {out}")
     return run_report(out_dir)
 

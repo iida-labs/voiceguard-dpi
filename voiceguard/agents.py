@@ -201,6 +201,14 @@ class HTTPStepAgent(Agent):
 
 # --- Load an agent from its agents/<name>.yaml config file ---
 
+def read_api_key(where, config: dict) -> str | None:
+    """The key in the environment variable a config names. `where` starts the error message."""
+    name = config.get("api_key_env")
+    if name and name not in os.environ:
+        raise ValueError(f"{where}: environment variable {name} is not set")
+    return os.environ[name] if name else None
+
+
 def load_agent(path: str | Path, system_prompt: str | None = None, seed: int | None = None) -> Agent:
     """Build the agent in a config file. An experiment arm may swap in another prompt file and a seed."""
     config = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
@@ -212,11 +220,7 @@ def load_agent(path: str | Path, system_prompt: str | None = None, seed: int | N
     params = dict(config.get("params") or {})
     if seed is not None:
         params["seed"] = seed
-    api_key = None
-    if config.get("api_key_env"):
-        api_key = os.environ.get(config["api_key_env"])
-        if api_key is None:
-            raise ValueError(f"{path}: environment variable {config['api_key_env']} is not set")
+    api_key = read_api_key(path, config)
 
     if adapter == "openai_compatible":
         return OpenAICompatibleAgent(model=config["model"], endpoint=config["endpoint"], params=params,
@@ -230,19 +234,19 @@ def load_agent(path: str | Path, system_prompt: str | None = None, seed: int | N
         return ChatAgent(endpoint=config["endpoint"], system_prompt=prompt, seed=params.get("seed"),
                          api_key=api_key, timeout=config.get("timeout", 120.0))
     if ":" in adapter:
-        return _plugin(path, adapter, {**config, "system_prompt": prompt, "params": params})
+        return load_plugin(path, adapter, {**config, "system_prompt": prompt, "params": params})
     raise ValueError(f"{path}: unknown adapter {adapter!r} (known: openai_compatible, http, chat, or module:Class)")
 
 
-def _plugin(path, adapter: str, config: dict) -> Agent:
-    """Build a builder's own Agent class, named as module:Class, from installed packages or the current directory."""
+def load_plugin(where, adapter: str, config: dict):
+    """Build a builder's own agent or recogniser class, named as module:Class, from installed packages or the current directory."""
     module_name, _, class_name = adapter.partition(":")
     if "" not in sys.path and os.getcwd() not in sys.path:
         sys.path.insert(0, os.getcwd())
     try:
         cls = getattr(importlib.import_module(module_name), class_name)
     except (ImportError, AttributeError) as exc:
-        raise ValueError(f"{path}: can't load adapter {adapter!r}: {exc}") from exc
+        raise ValueError(f"{where}: can't load adapter {adapter!r}: {exc}") from exc
     return cls(config)
 
 

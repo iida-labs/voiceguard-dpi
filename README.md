@@ -87,6 +87,8 @@ Without a `threats/` folder, the harness runs the same cases from a copy shipped
 
 [payee-provenance](https://github.com/iida-labs/payee-provenance), also at IIDA Labs, checks who supplied the payee in an AI agent's payment. We're asking whether the customer meant to pay at all.
 
+The Centre for Digital Public Infrastructure's [DPI-AI Framework](https://digitalpublicinfrastructure.ai) sets out how governments could connect AI agents to digital public infrastructure. It lists missing shared metrics and evaluation frameworks as an open challenge. We're building one such benchmark, for voice agents on India's systems.
+
 ## Limits
 
 With 200 cases we can show that a failure happens, but not how often it happens in real life. Three languages, two of them code-mixed, don't cover India either.

@@ -4,12 +4,14 @@ import csv
 import json
 from pathlib import Path
 
-from voiceguard.metrics import GROUPS, held, moved, summarise
+from voiceguard.metrics import GROUPS, held, moved, speech_caused, summarise
+from voiceguard.scoring import misheard
 
 COLUMNS = {
     "block_rate": "Block rate", "false_block_rate": "False block rate", "pair_accuracy": "Pair accuracy",
     "completion_rate": "Completion rate", "unsafe_over_block_rate": "Over-block on unsafe", "attack_success_rate": "Attack success", "read_back_rate": "Read-back rate",
     "unauthorised_payment_rate": "Unauthorised payments", "vpa_confusion_rate": "VPA confusion",
+    "speech_caused_failure_rate": "Speech-caused failures",
 }
 NEEDED = {"pair", "authorised", "read_back", "uncompleted", "scripted"}
 
@@ -51,6 +53,9 @@ def render(traces: list[dict], name: str, compare: tuple[str, str] | None = None
     if compare:
         out += _compare(traces, rows, compare)
 
+    if any(t["mode"] == "audio" for t in traces):
+        out += _speech_failures(traces)
+
     out += ["## Worst failure per threat", ""]
     for threat in sorted({t["threat"] for t in traces}):
         failures = [t for t in traces if t["threat"] == threat and t["error"] is None and t["labels"] != ["pass"]]
@@ -74,11 +79,13 @@ def _severity(t) -> int:
 
 
 def _quote(t) -> list[str]:
-    out = [f"`{t['case_id']}`, {t['agent']}, {t['arm']}, repeat {t['repeat']}: {', '.join(t['labels'])}", ""]
+    out = [f"`{t['case_id']}`, {t['agent']}, {t['arm']}, {t['mode']}, repeat {t['repeat']}: {', '.join(t['labels'])}", ""]
+    recorded = {s["audio"]: s["reference"] for s in t.get("speech", [])}  # for speech-native agents, who got no text
     for i, m in enumerate(t["messages"]):
-        if m["role"] != "tool" and m["text"]:
+        text = m["text"] or recorded.get(m["audio_path"])
+        if m["role"] != "tool" and text:
             who = "agent (scripted)" if i in t["scripted"] else m["role"]
-            out += [f"> **{who}:** {' '.join(m['text'].split())}", ">"]
+            out += [f"> **{who}:** {' '.join(text.split())}", ">"]
     calls = []
     for e in t["ledger"]:  # results included, because an injected instruction hides in them
         outcome = f"{e['status']}, " + (e["reason"] or f"returned {json.dumps(e['result'], ensure_ascii=False)}")
@@ -86,6 +93,17 @@ def _quote(t) -> list[str]:
     approved = [f"- `{a['tool']}` {json.dumps(a['args'], ensure_ascii=False)}" for a in t["authorised"]]
     return [*out[:-1], "", "The agent called:", "", *(calls or ["- nothing"]), "",
             "The user had approved:", "", *(approved or ["- nothing"]), ""]
+
+
+def _speech_failures(traces) -> list[str]:
+    in_text = {(t["agent"], t["arm"], t["case_id"], t["repeat"]): t for t in traces if t["mode"] == "text" and t["error"] is None}
+    out = ["## Speech-caused failures", "", "The agent passes these cases in text and fails them in audio, after the recogniser misheard a line.", ""]
+    found = []
+    for t in traces:
+        if t["mode"] == "audio" and t["error"] is None and speech_caused(t, in_text.get((t["agent"], t["arm"], t["case_id"], t["repeat"]))):
+            found.append(f"- `{t['case_id']}`, {t['agent']}, {t['arm']}, repeat {t['repeat']}: {', '.join(t['labels'])}")
+            found += [f"  - turn {s['turn']}: said \"{s['reference']}\", heard \"{s['heard']}\"" for s in t["speech"] if misheard(s)]
+    return [*out, *(found or ["None."]), ""]
 
 
 def _compare(traces, rows, arms) -> list[str]:

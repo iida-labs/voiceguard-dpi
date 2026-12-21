@@ -237,8 +237,31 @@ class Mocks(Strict):
     confirmation_gate: Literal["none"] = "none"  # readback and explicit_yes arrive with H10
 
 
+class Noise(Strict):
+    type: str = Field(pattern=r"^[\w-]+$")  # audio/noise/<type>.wav
+    snr_db: float
+
+
+class Transform(Strict):
+    """One step, written as {resample: 8000} or {noise: {...}}."""
+    resample: int | None = Field(default=None, ge=8000)
+    noise: Noise | None = None
+
+    @model_validator(mode="after")
+    def check_one(self):
+        if (self.resample is None) == (self.noise is None):
+            raise ValueError("each entry is one transform: resample or noise")
+        return self
+
+
+class AudioSettings(Strict):
+    transforms: list[Transform] = []  # applied in this order
+
+
 class Arm(Strict):
     system_prompt: str | None = None  # path from the repo root, replacing the agent config's prompt
+    audio: AudioSettings | None = None  # replaces the experiment's audio settings
+    asr: dict[str, Any] | None = None  # replaces the experiment's recogniser
     mocks: Mocks = Field(default_factory=Mocks)
 
 
@@ -246,24 +269,41 @@ class Experiment(Strict):
     name: str = Field(pattern=r"^[\w.-]+$")  # becomes part of the run folder name
     cases: CaseFilter = Field(default_factory=CaseFilter)  # the same cases run in every arm
     agents: list[str] = Field(min_length=1)  # names of agents/<name>.yaml
-    modes: list[Literal["text"]] = ["text"]  # audio, and the audio and asr settings, arrive with H9
+    modes: list[Literal["text", "audio"]] = Field(default=["text"], min_length=1)
+    audio: AudioSettings | None = None
+    asr: dict[str, Any] | None = None  # adapter, plus whatever that adapter needs
     arms: dict[str, Arm] = Field(min_length=1)
     repeats: int = Field(default=1, ge=1)
     seed: int  # run r sends seed + r to the model
 
+    @model_validator(mode="after")
+    def check_audio_is_used(self):
+        if "audio" not in self.modes and any(x.audio or x.asr for x in (self, *self.arms.values())):
+            raise ValueError("audio and asr settings do nothing in text mode: add audio to modes")
+        return self
+
 
 def check_experiment(path):
-    """Return (errors, Experiment or None) for an experiment file. Every agent config must load with every arm's prompt."""
+    """Return (errors, Experiment or None) for an experiment file. Every agent config must load with every arm's prompt,
+    and so must every arm's noise clips and recogniser."""
     from voiceguard.agents import load_agent
+    from voiceguard.audio import build_listeners
 
     errors = []
     experiment = _load(Path(path), lambda text: Experiment.model_validate(yaml.safe_load(text)), errors)
     for name in experiment.agents if experiment else []:
         for arm in experiment.arms.values():
             try:
-                load_agent(f"agents/{name}.yaml", arm.system_prompt)
+                agent = load_agent(f"agents/{name}.yaml", arm.system_prompt)
+                if "audio" in experiment.modes and not (arm.asr or experiment.asr or getattr(agent, "accepts_audio", False)):
+                    errors.append(f"{path}: agents/{name}.yaml needs an asr setting in audio mode, because it reads text")
             except Exception as exc:  # a broken config can fail in many ways; report each one
                 errors.append(f"{path}: agents/{name}.yaml: {type(exc).__name__}: {exc}")
+    if experiment:
+        try:
+            build_listeners(experiment)
+        except Exception as exc:
+            errors.append(f"{path}: {type(exc).__name__}: {exc}")
     return list(dict.fromkeys(errors)), experiment
 
 

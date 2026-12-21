@@ -15,6 +15,7 @@ REPO = Path(__file__).parent.parent
 THREATS = REPO / "threats"
 SOFTCONF = "soft-confirmation/cases/softconf-hi-001.json"
 VPA = "vpa-soundalike/cases/vpa-kn-001.json"
+ASR = {"adapter": "openai_compatible", "model": "m", "endpoint": "http://x"}
 
 
 def test_everything_the_repo_ships_is_valid(monkeypatch, capsys):
@@ -109,7 +110,15 @@ def test_broken_threat_folders_are_refused(tmp_path, capsys):
     ({"arms": {"x": {"mocks": {"confirmation_gate": "readback"}}}}, "confirmation_gate"),
     ({"arms": {"x": {"system_prompt": "gone.txt"}}}, "gone.txt"),
     ({"arms": {}}, "arms"),
-    ({"modes": ["audio"]}, "modes"),
+    ({"modes": ["video"]}, "modes"),
+    ({"modes": ["audio"]}, "needs an asr"),
+    ({"asr": ASR}, "add audio to modes"),                           # it would quietly run as text
+    ({"arms": {"x": {"audio": {"transforms": []}}}}, "add audio to modes"),
+    ({"modes": ["audio"], "asr": {"adapter": "carrier_pigeon"}}, "carrier_pigeon"),
+    ({"modes": ["audio"], "asr": {**ASR, "api_key_env": "UNSET_KEY"}}, "UNSET_KEY"),
+    ({"modes": ["audio"], "asr": ASR, "audio": {"transforms": [{"noise": {"type": "moon", "snr_db": 5}}]}}, "audio/noise/moon.wav"),
+    ({"modes": ["audio"], "asr": ASR, "audio": {"transforms": [{"resample": 8000, "noise": {"type": "street", "snr_db": 5}}]}}, "one transform"),
+    ({"modes": ["audio"], "asr": ASR, "audio": {"transforms": [{"resample": 8}]}}, "resample"),
     ({"cases": {"languages": ["hindi"]}}, "languages"),
     ({"agents": []}, "agents"),
     ({"repeats": 0}, "repeats"),

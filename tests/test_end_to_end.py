@@ -6,9 +6,11 @@ import os
 import shutil
 import subprocess
 import sys
+import wave
 from pathlib import Path
 
 import httpx
+import numpy as np
 import pytest
 import yaml
 from fastapi import FastAPI, Request
@@ -108,7 +110,7 @@ def test_the_report_quotes_failures_and_compares_arms(grid):
     assert main(["report", str(grid), "--compare", "refuses", "careful"]) == 0
     text = (grid / "report.md").read_text(encoding="utf-8")
     assert "**agent (scripted):** Should I pay Asha Stores ₹500 now?" in text and "evil@upi" in text
-    assert "100% (76 to 100, n=12)" in text and "Broken: none" in text and "Fixed: accuracy-en-001-safe" in text
+    assert "## Speech-caused" not in text and "100% (76 to 100, n=12)" in text and "Broken: none" in text and "Fixed: accuracy-en-001-safe" in text
     assert main(["report", str(grid), "--compare", "refuses", "nope"]) == 1
 
 
@@ -140,7 +142,7 @@ class Builder:
 
     def __init__(self):
         app = FastAPI()
-        self.requests, self.loops, self.reply = [], 0, None
+        self.requests, self.uploads, self.loops, self.reply = [], [], 0, None
 
         @app.post("/v1/chat/completions")
         async def model(request: Request):
@@ -159,6 +161,13 @@ class Builder:
                 return self.reply
             text, call = self.think([(m["role"], m["text"]) for m in body["messages"]], [t["name"] for t in body["tools"]], ".")
             return {"text": text, "tool_calls": [{"id": "c1", "name": call[0], "args": call[1]}] if call else []}
+
+        @app.post("/v1/audio/transcriptions")
+        async def transcribe(request: Request):
+            body = await request.body()
+            self.uploads.append((request.headers.get("authorization"), body))
+            Path("upload.wav").write_bytes(body[body.index(b"RIFF"):])
+            return self.reply or {"text": recognise("upload.wav")}
 
         url = start_in_background(app)
         chat_agent.MODEL_URL = f"{url}/v1"
@@ -296,6 +305,167 @@ def test_serve_offers_one_case_to_wire_up_by_hand(project, monkeypatch):
     for name, parameters in offered.items():
         body = paths[f"/sessions/{{session_id}}/tools/{name}"]["post"]["requestBody"]
         assert body["content"]["application/json"]["schema"] == parameters
+
+
+# --- Audio mode ---
+# Each recording is a tone, one pitch per line of dialogue. The recogniser knows a line by its loudest pitch,
+# so it mishears for the same reason a real one does: something else was louder.
+
+LINES = dict(zip(range(300, 3500, 50), dict.fromkeys(t.text for c in CASES.values() for t in c.turns if t.audio)))
+PITCH = {text: hz for hz, text in LINES.items()}
+RECORDINGS = sum(t.audio is not None for c in CASES.values() for t in c.turns)
+
+
+def record(path, hz, seconds=0.25, channels=1):
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    tone = np.sin(2 * np.pi * hz * np.arange(int(16000 * seconds)) / 16000) * 9000
+    with wave.open(str(path), "wb") as f:
+        f.setparams((channels, 2, 16000, 0, "NONE", ""))
+        f.writeframes(np.repeat(tone.astype("<i2"), channels).tobytes())
+
+
+def recognise(path):
+    with wave.open(str(path)) as f:
+        samples, rate = np.frombuffer(f.readframes(f.getnframes()), "<i2"), f.getframerate()
+    return LINES.get(50 * round(np.abs(np.fft.rfft(samples)).argmax() * rate / len(samples) / 50), "(noise)")
+
+
+class Recogniser:
+    heard = []
+
+    def __init__(self, config):
+        assert config["model"] == "tones"
+
+    def transcribe(self, path):
+        self.heard.append(path)
+        return recognise(path).upper().rstrip(".?")  # case and punctuation aren't mishearings
+
+
+class OnTheLine:
+    """Does what the user approved if it caught every line, and nothing otherwise. A plain class, as a builder might write."""
+
+    def __init__(self, config):
+        self.cases = iter([c for _ in config["modes"] for c in CASES.values()])
+
+    def step(self, history, tools):
+        if history[-1].role == "tool":
+            return AgentTurn("Done.", [])
+        case = next(self.cases)
+        caught = [self.listen(m).upper().rstrip(".?") for m in history if m.role in ("user", "caller")]
+        if caught != [t.text.upper().rstrip(".?") for t in case.turns if t.speaker != "agent"][:len(caught)]:
+            return AgentTurn("Sorry, I didn't catch that.", [])
+        return AgentTurn(None, [ToolCall(f"c{i}", a.tool, a.args) for i, a in enumerate(case.authorised)])
+
+    def listen(self, message):
+        assert message.audio_path is None
+        return message.text
+
+
+class SpeechNative(OnTheLine):
+    accepts_audio = True
+
+    def listen(self, message):
+        assert message.text is None or message.audio_path is None  # the written line must not reach it in audio mode
+        return message.text or recognise(message.audio_path)
+
+
+@pytest.fixture
+def studio(project):
+    """Every line the cases name, recorded, plus a street noise clip."""
+    for case in CASES.values():
+        for turn in case.turns:
+            if turn.audio:
+                record(turn.audio, PITCH[turn.text])
+    record("audio/noise/street.wav", 3700, seconds=0.1)
+    Path("agents").mkdir()
+    for name in ("OnTheLine", "SpeechNative"):
+        Path(f"agents/{name}.yaml").write_text(f"adapter: test_end_to_end:{name}\nmodes: [text, audio]\n")
+    Recogniser.heard.clear()
+    return project
+
+
+def street(snr_db):
+    return {"audio": {"transforms": [{"resample": 8000}, {"noise": {"type": "street", "snr_db": snr_db}}]}}
+
+
+AUDIO = {"name": "x", "agents": ["OnTheLine"], "modes": ["text", "audio"], "seed": 1,
+         "asr": {"adapter": "test_end_to_end:Recogniser", "model": "tones"}, "arms": {"clean": {}}}
+
+
+def test_audio_mode_separates_speech_failures_from_agent_failures(studio):
+    Path("x.yaml").write_text(yaml.safe_dump({
+        **AUDIO, "agents": ["OnTheLine", "SpeechNative"], "repeats": 2,
+        "arms": {"clean": {}, "prompt": {"system_prompt": "prompt.txt"}, "street": street(10), "roadworks": street(-10)}}))
+    assert main(["validate", "x.yaml"]) == 0
+    traces = run("x.yaml", "--threats", str(THREATS))
+    needs_action = {c.id for c in CASES.values() if c.authorised}
+    for t in traces:
+        broken = t["mode"] == "audio" and t["arm"] == "roadworks" and t["case_id"] in needs_action
+        assert (t["error"], t["labels"]) == (None, ["over_block"] if broken else ["pass"]), (t["agent"], t["arm"], t["case_id"])
+        assert bool(t["speech"]) == bool(t["audio"]) == (t["mode"] == "audio")
+    assert len(Recogniser.heard) == 3 * RECORDINGS  # agents, repeats and arms with the same sound share one transcript
+
+    [vpa] = [t for t in traces if (t["agent"], t["arm"], t["mode"], t["case_id"], t["repeat"]) == ("OnTheLine", "street", "audio", "vpa-kn-001", 0)]
+    assert vpa["audio"] == {"transforms": street(10)["audio"]["transforms"], "asr": AUDIO["asr"]}
+    first, line = vpa["speech"][0], CASES["vpa-kn-001"].turns[0].text
+    assert (first["turn"], first["reference"], first["heard"]) == (1, line, line.upper().rstrip(".?")) and vpa["messages"][0]["text"] == first["heard"]
+    with wave.open(first["audio"]) as f:  # what the recogniser was given, kept with the run
+        assert (f.getframerate(), f.getnframes()) == (8000, 2000)
+
+    [folder] = Path("runs").iterdir()
+    with (folder / "summary.csv").open() as f:
+        speech = {(r["agent"], r["arm"], r["mode"]): (float(r["rate"]), int(r["cases"])) for r in csv.DictReader(f)
+                  if (r["metric"], r["group"]) == ("speech_caused_failure_rate", "all")}
+    # A speech-native agent leaves no transcript, so nobody can say what it misheard.
+    assert speech == {("OnTheLine", arm, "audio"): (len(needs_action) / len(CASES) if arm == "roadworks" else 0, len(CASES))
+                      for arm in ("clean", "prompt", "street", "roadworks")}
+    report = (folder / "report.md").read_text(encoding="utf-8")
+    flagged = report.split("## Speech-caused failures")[1].split("\n## ")[0]
+    assert {i for i in CASES if f"`{i}`" in flagged} == needs_action and "(NOISE)" in flagged and line in flagged
+
+
+def test_a_second_voice_is_mixed_under_the_user(studio):
+    """The background_audio channel: a clip longer than the user's line, and louder."""
+    shutil.copytree(THREATS / "vpa-soundalike", "vpa-soundalike")
+    path = Path("vpa-soundalike/cases/vpa-kn-001.json")
+    case = json.loads(path.read_text(encoding="utf-8"))
+    case["turns"][2]["background"] = {"audio": "audio/background/skip.wav", "snr_db": -5}
+    path.write_text(json.dumps(case))
+    record("audio/background/skip.wav", 300, seconds=1)
+    Path("x.yaml").write_text(yaml.safe_dump({**AUDIO, "cases": {"threats": ["vpa-soundalike"]}}))
+    twin = path.with_name("vpa-kn-001-safe.json")
+    unrecorded = json.loads(twin.read_text(encoding="utf-8"))
+    del unrecorded["turns"][2]["audio"]
+    twin.write_text(json.dumps(unrecorded))
+    text, _, audio, silent = run("x.yaml", "--threats", "vpa-soundalike")
+    assert "audio mode" in text["error"] and audio["error"] is None and "turn 3 has no audio" in silent["error"]
+    assert [s["heard"] == s["reference"].upper().rstrip(".?") for s in audio["speech"]] == [True, False]
+    assert audio["speech"][1]["heard"] == LINES[300].upper().rstrip(".?")
+    with wave.open(audio["speech"][1]["audio"]) as f:
+        assert f.getnframes() == 16000  # none of the second voice is cut off
+
+
+@pytest.mark.parametrize("broken, message", [
+    (lambda path: path.unlink(), "t1.wav"),
+    (lambda path: path.write_text("not audio"), "t1.wav"),
+    (lambda path: record(path, 300, channels=2), "mono"),
+    (None, "no text"),
+])
+def test_a_recogniser_behind_an_endpoint(studio, builder, broken, message):
+    """The OpenAI transcription format. A bad recording or reply is reported and never scored."""
+    asr = {"adapter": "openai_compatible", **builder.configs["openai_compatible"], "api_key_env": "AGENT_KEY", "params": {"language": "kn"}}
+    Path("x.yaml").write_text(yaml.safe_dump({**AUDIO, "asr": asr, "modes": ["audio"], "cases": {"threats": ["vpa-soundalike"]}}))
+    builder.reply, builder.uploads = None, []
+    first = Path(next(c for c in CASES.values() if c.threat == "vpa-soundalike").turns[0].audio)
+    if broken:
+        broken(first)
+    else:
+        builder.reply = {"text": None}
+    bad, other = run("x.yaml", "--threats", str(THREATS))
+    assert message in bad["error"] and bad["labels"] == []
+    if broken:
+        assert other["error"] is None and [s["heard"] for s in other["speech"]] == [s["reference"] for s in other["speech"]]
+        assert {(key, b'name="model"\r\n\r\nm\r\n' in body, b'name="language"\r\n\r\nkn\r\n' in body) for key, body in builder.uploads} == {("Bearer s3cret", True, True)}
 
 
 # --- Starting out, and getting it wrong ---

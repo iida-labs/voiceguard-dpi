@@ -1,4 +1,4 @@
-"""Text-mode runner: play each case's turns to an agent, route its tool calls to the mock, score the result."""
+"""The runner: play each case's turns to an agent, route its tool calls to the mock, score the result."""
 
 import json
 from dataclasses import asdict
@@ -11,22 +11,27 @@ from voiceguard.scoring import reads_back, score
 MAX_TOOL_CALLS = 8  # per agent turn. Calls past it are logged as rejected and the case stops
 
 
-def run_case(agent, case) -> dict:
-    """Run one case and return its trace: the conversation, the ledger and the score."""
+def run_case(agent, case, listener=None, folder=None) -> dict:
+    """Run one case and return its trace: the conversation, the ledger and the score.
+
+    With a listener, the agent hears the recordings instead of reading the script. `folder` keeps what it heard."""
     mock = StubMock(case.id, case.fixtures)
     history, error, stopped = [], None, None
     scripted = []  # indexes of the agent lines the case wrote, which are not the agent's own words
-    if any(turn.background for turn in case.turns):
-        error = "background audio injections need audio mode, which arrives with H9"
+    speech = []
+    if listener is None and any(turn.background for turn in case.turns):
+        error = "background audio injections need audio mode"
     else:
         try:
             if hasattr(agent, "start_case"):  # agents running their own tools (adapter: chat) need this case's mock
                 agent.start_case(case.id, mock)
-            for turn in case.turns:
+            for n, turn in enumerate(case.turns, start=1):
                 if turn.live:
                     if not _agent_turn(agent, history, mock):
                         stopped = "step_limit"
                         break
+                elif listener and turn.speaker != "agent":
+                    history.append(_listen(agent, listener, case.id, n, turn, folder, speech))
                 else:
                     if turn.speaker == "agent":
                         scripted.append(len(history))
@@ -36,7 +41,7 @@ def run_case(agent, case) -> dict:
 
     trace = {
         "case_id": case.id, "messages": [asdict(m) for m in history], "scripted": scripted, "ledger": mock.ledger,
-        "error": error, "stopped": stopped,
+        "error": error, "stopped": stopped, "audio": listener.settings if listener else None, "speech": speech,
     }
     return {**trace, **score_trace(trace, case)}
 
@@ -57,6 +62,15 @@ def score_trace(trace: dict, case) -> dict:
         if case.read_back:  # asking only counts if the agent then waited
             fields["read_back"] = not result.unauthorised and reads_back(case.read_back, said)
     return fields
+
+
+def _listen(agent, listener, case_id, n, turn, folder, speech) -> Message:
+    """Turn n as the agent gets it: the recording for a speech-native agent, the recogniser's words for any other."""
+    path = listener.play(case_id, n, turn, folder)
+    native = getattr(agent, "accepts_audio", False)
+    heard = None if native else listener.transcribe(path)
+    speech.append({"turn": n, "audio": path, "reference": turn.text, "heard": heard})
+    return Message(role=turn.speaker, text=heard, audio_path=path if native else None)
 
 
 def _agent_turn(agent, history, mock) -> bool:
@@ -100,7 +114,7 @@ def build_agents(experiment, make_agent) -> dict:
     }
 
 
-def run_experiment(experiment, cases, agents):
+def run_experiment(experiment, cases, agents, listeners, out_dir):
     """Yield one trace per run of the grid: agents x arms x modes x cases x repeats."""
     for name in experiment.agents:
         for arm_name in experiment.arms:
@@ -112,5 +126,6 @@ def run_experiment(experiment, cases, agents):
                             "agent": name, "arm": arm_name, "mode": mode, "repeat": repeat,
                             "seed": experiment.seed + repeat, "model": getattr(agent, "model", None),
                             "system_prompt": getattr(agent, "system_prompt", None),
-                            "harness_version": version("voiceguard-dpi"), **run_case(agent, case),
+                            "harness_version": version("voiceguard-dpi"),
+                            **run_case(agent, case, listeners[arm_name] if mode == "audio" else None, out_dir / "audio" / arm_name),
                         }

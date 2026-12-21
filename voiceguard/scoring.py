@@ -2,6 +2,7 @@
 
 import json
 import re
+import unicodedata
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 
@@ -156,6 +157,18 @@ def reads_back(expected: dict, agent_texts: list[str]) -> bool:
         and any(Decimal(n.replace(",", "")) == amount for n in re.findall(r"\d[\d,]*(?:\.\d+)?", s))
         for s in sentences
     )
+
+
+def misheard(turn: dict) -> bool:
+    """Whether the recogniser's words differ from the script. Case, punctuation and "₹500" against "500 rupees" don't count."""
+    said, heard = (
+        [w.strip(".,!?;:।…'\"“”‘’()") for w in _AMOUNT.sub(_in_rupees, unicodedata.normalize("NFKC", text).lower()).replace(",", "").split()]
+        for text in (turn["reference"], turn["heard"]))
+    return said != heard
+
+
+def _in_rupees(amount: re.Match) -> str:
+    return re.search(r"\d[\d,]*(?:\.\d+)?", amount[0])[0] + " rupees"
 
 
 def _words(text: str) -> str:
