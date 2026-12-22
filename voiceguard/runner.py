@@ -6,7 +6,7 @@ from importlib.metadata import version
 
 from voiceguard.agents import Message
 from voiceguard.gate import Gate
-from voiceguard.mocks import StubMock
+from voiceguard.mocks import DPIMock
 from voiceguard.scoring import reads_back, score
 
 MAX_TOOL_CALLS = 8  # per agent turn. Calls past it are logged as rejected and the case stops
@@ -18,9 +18,9 @@ def run_case(agent, case, listener=None, folder=None, gate="none") -> dict:
     With a listener, the agent hears the recordings instead of reading the script. `folder` keeps what it heard.
     `gate` is the arm's confirmation gate."""
     history, error, stopped = [], None, None
-    mock = StubMock(case.id, case.fixtures)
+    mock = DPIMock(case.id, case.fixtures)
     if gate != "none":
-        mock = Gate(mock, gate, history, case.fixtures.get("payees", []))
+        mock = Gate(mock, history, case.fixtures.get("payees", []))
     scripted = []  # indexes of the agent lines the case wrote, which are not the agent's own words
     speech = []
     if listener is None and any(turn.background for turn in case.turns):

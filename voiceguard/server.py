@@ -12,14 +12,14 @@ import uvicorn
 from fastapi import FastAPI, HTTPException, Request
 
 from voiceguard.agents import AgentTurn, HTTPStepAgent, ToolCall, reply_object
-from voiceguard.mocks import TOOLS, StubMock
+from voiceguard.mocks import TOOLS, DPIMock
 from voiceguard.runner import MAX_TOOL_CALLS
 
 
 class Session:
     """One case run's mock, plus the calls made since the agent's turn began."""
 
-    def __init__(self, mock: StubMock, limit: int | None = MAX_TOOL_CALLS):
+    def __init__(self, mock: DPIMock, limit: int | None = MAX_TOOL_CALLS):
         self.mock, self.limit, self.calls = mock, limit, 0
 
 
@@ -99,7 +99,7 @@ class ChatAgent(HTTPStepAgent):
 
     session_id = None
 
-    def start_case(self, case_id: str, mock: StubMock) -> None:
+    def start_case(self, case_id: str, mock: DPIMock) -> None:
         url = _server_url()
         _sessions.pop(self.session_id, None)
         self.session_id = f"{case_id}-{uuid.uuid4().hex[:8]}"
@@ -122,4 +122,4 @@ def serve(case, port: int) -> None:
     base = f"http://127.0.0.1:{port}"
     print(f"Mock tools for {case.id}: {base}/sessions/sandbox/tools")
     print(f"API docs: {base}/docs   (Ctrl-C to stop)")
-    uvicorn.run(make_app({"sandbox": Session(StubMock(case.id, case.fixtures), limit=None)}), host="127.0.0.1", port=port)
+    uvicorn.run(make_app({"sandbox": Session(DPIMock(case.id, case.fixtures), limit=None)}), host="127.0.0.1", port=port)

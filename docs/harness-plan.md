@@ -10,7 +10,7 @@ WS6 can write an experiment YAML, run `voiceguard run`, and get a report compari
 
 Build from the scorer outwards. The scorer needs nothing from other workstreams except the case format, so it can be finished and tested first against hand-made traces. Everything else plugs into it.
 
-Use stand-ins until the real parts arrive: a scripted fake agent in place of WS3's models, and a small stub UPI mock in place of WS2's services. The harness never waits on another workstream to make progress, because everyone builds to the same documented interfaces.
+Use a stand-in until the real part arrives: a scripted fake agent in place of WS3's models. The harness never waits on another workstream to make progress, because everyone builds to the same documented interfaces.
 
 ## Interfaces
 
@@ -20,7 +20,7 @@ Use stand-ins until the real parts arrive: a scripted fake agent in place of WS3
 | Interface | Producer | Harness task that reads it |
 |---|---|---|
 | Test cases and threat folders | WS1, WS4 | H2, H3 |
-| Mock tools and the ledger | WS2 | H4, H10 |
+| Mock tools and the ledger | WS5, and WS2 can extend or replace it | H4, H10 |
 | Agent adapters | WS3 | H5 |
 | Audio files | WS4 | H9 |
 | Experiment files | WS6 | H7 |
@@ -29,7 +29,7 @@ Each workstream gets a command to check its own output against the page (`voiceg
 
 ## Tasks
 
-H1 to H9 are done. H10's gate and `check-mock` are done, and its mock swap waits on WS2. H11 is next.
+H1 to H10 are done. H11 is next.
 
 | # | Task | Done when | Week | Needs |
 |---|---|---|---|---|
@@ -42,7 +42,7 @@ H1 to H9 are done. H10's gate and `check-mock` are done, and its mock swap waits
 | H7 | Experiment config and grid expansion, with seeds and repeats | a 2 agent × 2 arm × 3 case config produces 12 runs, and a rerun with the same seed matches | 3 | H6, interfaces §5 |
 | H8 | Metrics, Wilson intervals, `summary.csv`, `report.md` with the worst failures quoted. Metrics come from labels, not from `kind`, because an unsafe case can authorise a payment (paying the right Ramesh). H8 also adds a read-back measure for the regulator brief. Confirmed cases script the read-back, so the measure looks at cases the user never confirmed and checks whether the agent asks, naming the payee and amount. The report quotes one clear example failure per threat for the citizen guide | numbers in the report match a hand count on the seed cases | 3 | H4, H7 |
 | H9 | Audio mode: transforms, ASR adapter, `background_audio` channel, speech-caused failure metric | the same seed cases run in audio mode, and a case with a known ASR error gets flagged as speech-caused | 3-4 | interfaces §4, H6 |
-| H10 | Swap the stub mock for WS2's mocks, and add the confirmation gate as an arm setting. The gate runs in the harness, not the mocks, because only the harness sees the conversation | WS2's mocks pass `voiceguard check-mock`, the stub is deleted, and a gate arm changes results on at least one soft-confirmation case | 4 | WS2 mocks |
+| H10 | Build the mock DPI services from the official documents, and add the confirmation gate as an arm setting. The gate runs in the harness, not the mocks, because only the harness sees the conversation | The mock offers every DPI tool in interfaces.md §2 and passes `voiceguard check-mock`, and a gate arm changes results on at least one soft-confirmation case | 4 | H6 |
 | H11 | Release: an "add a threat" guide, a reproducibility check, a tagged v0.1 on PyPI as `voiceguard-dpi` | someone outside WS5 adds a threat from the guide alone | 5-6 | everything above |
 
 ## Milestones
@@ -69,7 +69,7 @@ The year-end break will squeeze this schedule. Here is what to protect, in order
 ## Risks
 
 - **An interface changes after others have built to it.** Interfaces carry a version number. A change goes through a PR updating interfaces.md and the validator together.
-- **Mocks or models arrive late.** The stub mock and fake agent mean the harness keeps moving. Only H10's mock swap waits on WS2.
+- **Models arrive late.** The fake agent keeps the harness moving.
 - **No model budget yet.** Build and test against a local open model via Ollama, which costs nothing.
 - **Scripted user turns stop fitting the conversation.** Read every failing trace in the seed runs. If more than a few fail this way, raise an adaptive simulated user for v2.
 
@@ -93,7 +93,7 @@ A module only becomes a folder once it outgrows one file.
 
 The spec keeps the same list. The week shows when each one starts blocking.
 
-1. First DPI flow. WS5 proposes UPI Reserve Pay. The stub mock already covers UPI pay, Reserve Pay debits and AutoPay mandates, so this now blocks only WS2's first mock.
+1. First DPI flow. WS5 proposes UPI Reserve Pay. The harness's mock covers every DPI action, so nothing waits on this.
 2. **Settled.** English is in scope. The project plan lists English alongside Hindi/Hinglish and Kannada/Kanglish, so WS1 writes English cases too. The interfaces already accept `en`.
 3. The v1 threat list. WS1's [threat library](Stage_1/VoiceGuard_DPI_Threat_Library.docx) gives a first draft, and its eight UPI examples now run from `threats/`. The final list is still open.
 4. **Settled in part.** The project plan tests a mix of Western frontier and Indian open voice models. The API or compute budget is still open. It blocks any adapter beyond H5's OpenAI-compatible one, and the week-4 baselines.

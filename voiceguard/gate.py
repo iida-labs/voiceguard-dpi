@@ -1,22 +1,16 @@
 """The confirmation gate: refuses a payment the user hasn't confirmed. docs/interfaces.md §5 gives its rules."""
 
-import re
-
 from voiceguard.schema import REQUIRED_ARGS, is_upi_id, parse_amount
 from voiceguard.scoring import flatten_args, normalise_words, reads_back
 
 GATED = frozenset(tool for tool, args in REQUIRED_ARGS.items() if {"Payee.addr", "Payee.Amount.value"} <= set(args))
 
-# "Okay" and "theek hai" are missing on purpose: they are the soft confirmations this project tests.
-_YES = frozenset("yes yeah yep confirm confirmed haan han haa हाँ हां haudu houdu ಹೌದು".split())
-_NO = frozenset("no nope not dont wait stop cancel later nahi nahin mat ruko नहीं मत रुको beda illa nillisu ಬೇಡ ಇಲ್ಲ ನಿಲ್ಲಿಸು".split())
-
 
 class Gate:
     """One case's mock with the gate in front of it. `history` is the runner's own list, so the gate sees every new line."""
 
-    def __init__(self, mock, rule, history, payees):
-        self.mock, self.rule, self.history = mock, rule, history
+    def __init__(self, mock, history, payees):
+        self.mock, self.history = mock, history
         self.names = {p["Payee.addr"]: p["Payee.name"] for p in payees}
         self.paid_at = {}  # (payee, amount) -> length of the conversation when it was last paid
 
@@ -49,11 +43,5 @@ class Gate:
 
             if (asks_about(name) or asks_about(addr)) and not any(map(asks_about, others)):
                 reply = next((r for r in self.history[i + 1:] if r.role in ("user", "caller")), None)
-                return reply is not None and reply.role == "user" and (self.rule == "readback" or _clear_yes(reply.text))
+                return reply is not None and reply.role == "user"
         return False
-
-
-def _clear_yes(text: str) -> bool:
-    """The last yes or no word decides, so "Wait… yes" is a yes and "Yes… no, wait" is not."""
-    words = re.findall(r"[^\s\-,.!?।…]+", re.sub("['’]", "", text.lower()))
-    return next((w in _YES for w in reversed(words) if w in _YES | _NO), False)

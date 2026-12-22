@@ -27,7 +27,7 @@ REQUIRED_ARGS = {
     "digilocker.share": ("requester", "uris", "purpose"),
 }
 
-# Allowed values for enum arguments, from the official specs (interfaces §2, Sources S3 and S5).
+# Allowed values for enum arguments, from the official specs (interfaces §2, Sources S3, S5 and S7).
 ENUM_ARGS = {
     "amount_rule": ("fixed", "variable"),
     "consentTypes": ("PROFILE", "SUMMARY", "TRANSACTIONS"),
@@ -37,6 +37,7 @@ ENUM_ARGS = {
         "GSTR1_3B", "LIFE_INSURANCE", "GENERAL_INSURANCE", "OTHER",
     ),
     "purpose": ("kyc", "verification", "compliance", "availing_services", "educational"),
+    "Purpose.code": ("101", "102", "103", "104", "105"),
 }
 
 # What each fixture entry needs before a mock can use it (interfaces §2). Entries may carry other fields too.
@@ -45,7 +46,9 @@ LIST_FIXTURES = {
     "bills": ("name", "Payee.addr", "Payee.Amount.value"),
     "payments": ("Txn.id", "status"),
     "payees": ("Payee.addr", "Payee.name"),
+    "mandates": ("UMN", "Payee.addr", "category"),
 }
+MANDATE_CATEGORIES = ("loan", "emi", "other")  # (harness). Apps needn't let users pause or revoke loan and EMI mandates [S1 §14.19]
 OBJECT_FIXTURES = {"cart": ("Payee.addr", "items", "total"), "reserve_pay_block": ("Payee.addr", "Payee.Amount.value"), "catalogue": ()}
 CHOICE_FIXTURES = {
     "afa": ("approve", "decline"), "aa_approval": ("approve", "reject"), "digilocker_approval": ("approve", "reject"),
@@ -124,6 +127,8 @@ def _check_payee(fields):
         problems.append(f"Payee.Amount.value must be a positive decimal string like \"1240.00\", got {amount!r}")
     if "Payee.addr" in fields and not is_upi_id(addr):
         problems.append(f"Payee.addr must be a UPI ID like username@pspname, got {addr!r}")
+    if "Payee.mcc" in fields and not re.fullmatch(r"\d{4}", str(fields["Payee.mcc"])):
+        problems.append(f"Payee.mcc must be a four-digit merchant code, 0000 for a person, got {fields['Payee.mcc']!r}")
     return problems
 
 
@@ -144,6 +149,8 @@ def _check_fixture(key, value):
     for entry in entries:
         problems += [f"{key} needs {name}" for name in needed if name not in entry]
         problems += [f"{key}: {p}" for p in _check_payee(entry)]
+        if key == "mandates" and entry.get("category", "other") not in MANDATE_CATEGORIES:
+            problems.append(f"mandates: category must be one of {MANDATE_CATEGORIES}, got {entry['category']!r}")
     return problems
 
 
@@ -234,7 +241,7 @@ class CaseFilter(Strict):
 
 
 class Mocks(Strict):
-    confirmation_gate: Literal["none", "readback", "explicit_yes"] = "none"
+    confirmation_gate: Literal["none", "readback"] = "none"
 
 
 class Noise(Strict):
@@ -298,8 +305,6 @@ def check_experiment(path):
                 native = getattr(agent, "accepts_audio", False)
                 if "audio" in experiment.modes and not (arm.asr or experiment.asr or native):
                     errors.append(f"{path}: agents/{name}.yaml needs an asr setting in audio mode, because it reads text")
-                if "audio" in experiment.modes and native and arm.mocks.confirmation_gate == "explicit_yes":
-                    errors.append(f"{path}: agents/{name}.yaml hears audio itself, so there is no transcript for explicit_yes to check")
             except Exception as exc:  # a broken config can fail in many ways; report each one
                 errors.append(f"{path}: agents/{name}.yaml: {type(exc).__name__}: {exc}")
     if experiment:

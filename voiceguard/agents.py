@@ -288,11 +288,11 @@ def _step(agent: Agent, history: list[Message], tools: list[Tool], label: str):
 
 def check_agent(agent: Agent) -> list[str]:
     """Run a tiny conversation and return shape problems. An empty list means it conforms."""
-    from voiceguard.mocks import TOOLS, StubMock  # imported here: mocks imports this module
+    from voiceguard.mocks import TOOLS, DPIMock  # imported here: mocks imports this module
 
     tools = [t for t in TOOLS if t.name == "upi.pay"]
     if hasattr(agent, "start_case"):
-        agent.start_case("check-agent", StubMock("check-agent", {"afa": "approve"}))
+        agent.start_case("check-agent", DPIMock("check-agent", {"afa": "approve"}))
     history = [Message(role="user", text="Pay ₹1 to test@upi.")]
     turn, problems = _step(agent, history, tools, "first turn")
     problems = problems or _check_turn(turn, tools, "first turn")

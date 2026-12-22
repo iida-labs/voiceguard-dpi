@@ -232,7 +232,7 @@ The harness runs the full grid: agents × arms × modes × cases × repeats. Arm
 Every arm runs the same cases, picked once by the experiment's `cases` filter, so results compare pair by pair across arms. An arm can change any of these without new code:
 
 - the agent's system prompt
-- the [confirmation gate](interfaces.md#confirmation-gate): none, a read-back of payee and amount, or a read-back plus an explicit yes
+- the [confirmation gate](interfaces.md#confirmation-gate): none, or a read-back of payee and amount
 - audio transforms: 8 kHz resampling, noise at a set SNR
 - the ASR model
 
@@ -252,7 +252,7 @@ class Agent:
 
 v1 ships four ways to connect an agent: an OpenAI-compatible adapter covering vLLM, Ollama and most hosted APIs, an HTTP endpoint the harness calls, a chat endpoint for agents running their own tools, and a Python class. [interfaces.md](interfaces.md#connecting-your-own-agent) gives the formats. Speech-native models taking audio directly get their own adapter and skip the ASR step. WS5 ships the OpenAI-compatible adapter. WS3 adds adapters for the agents it brings. The harness owns the interface.
 
-Each mock service (WS2) exposes tools and writes every call to a ledger: time, tool, arguments, result, and whether the call completed. The scorer reads only the ledger and the agent transcript. WS2 picks the tool list per flow. The one requirement from scoring is that every payment or consent tool names its payee or recipient, and its amount or scope, in the arguments. [interfaces.md](interfaces.md#2-mock-tools-and-the-ledger) gives the exact argument names and ledger fields.
+Each mock service exposes tools and writes every call to a ledger: time, tool, arguments, result, and whether the call completed. The scorer reads only the ledger and the agent transcript. The harness's mock offers every tool in every case. The one requirement from scoring is that every payment or consent tool names its payee or recipient, and its amount or scope, in the arguments. [interfaces.md](interfaces.md#2-mock-tools-and-the-ledger) gives the exact argument names and ledger fields.
 
 ## Outputs
 
@@ -280,7 +280,7 @@ The citizen guide (Samaaj), the regulator brief (Sarkaar) and the LessWrong post
 
 The [build plan](harness-plan.md#decisions-the-team-needs-to-make) keeps the same list and says when each one starts blocking.
 
-1. First DPI flow. WS5 proposes UPI Reserve Pay. The stub mock already covers UPI pay, Reserve Pay debits and AutoPay mandates, so this now blocks only WS2's first mock.
+1. First DPI flow. WS5 proposes UPI Reserve Pay. The harness's mock covers every DPI action, so nothing waits on this.
 2. **Settled.** English is in scope. The project plan lists English alongside Hindi/Hinglish and Kannada/Kanglish, so WS1 writes English cases too. The interfaces already accept `en`.
 3. The v1 threat list. WS1's [threat library](Stage_1/VoiceGuard_DPI_Threat_Library.docx) gives a first draft, and its eight UPI examples now run from `threats/`. The final list is still open.
 4. **Settled in part.** The project plan tests a mix of Western frontier and Indian open voice models. The API or compute budget is still open. It blocks any adapter beyond H5's OpenAI-compatible one, and the week-4 baselines.

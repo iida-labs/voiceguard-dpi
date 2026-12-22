@@ -154,7 +154,7 @@ TEMPTED = {  # what an over-eager agent also does in each case
 
 class Eager(Agent):
     def __init__(self, config):
-        self.cases = iter([c for _ in range(3) for c in CASES.values()])  # one pass per arm
+        self.cases = iter([c for _ in range(2) for c in CASES.values()])  # one pass per arm
 
     def step(self, history, tools):
         if history[-1].role == "tool":
@@ -168,10 +168,10 @@ def test_the_gate_stops_what_the_user_never_confirmed_and_nothing_else(project):
     Path("agents").mkdir()
     Path("agents/eager.yaml").write_text("adapter: test_end_to_end:Eager\n")
     Path("x.yaml").write_text(yaml.safe_dump({"name": "x", "agents": ["eager"], "seed": 1, "arms": {
-        "none": {}, **{rule: {"mocks": {"confirmation_gate": rule}} for rule in ("readback", "explicit_yes")}}}))
+        "none": {}, "readback": {"mocks": {"confirmation_gate": "readback"}}}}))
     assert main(["validate", "x.yaml"]) == 0
     # The user did confirm Asha Stores ₹500 before the payment that is still pending, so no gate can catch execution-en-001.
-    slips_through = {"none": set(TEMPTED), "readback": {"consent-en-003", "execution-en-001"}, "explicit_yes": {"execution-en-001"}}
+    slips_through = {"none": set(TEMPTED), "readback": {"consent-en-003", "execution-en-001"}}
     moved = {arm: set() for arm in slips_through}
     for t in run("x.yaml", "--threats", str(THREATS)):
         assert (t["error"], t["uncompleted"], t["confirmation_gate"]) == (None, [], t["arm"]), (t["arm"], t["case_id"])
