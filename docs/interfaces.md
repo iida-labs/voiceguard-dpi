@@ -25,6 +25,8 @@ threats/<threat-id>/
   cases/<case-id>.json
 ```
 
+[Add a threat](add-a-threat.md) walks through a full example.
+
 **`threat.yaml`**
 
 | Field | Type | Rule |

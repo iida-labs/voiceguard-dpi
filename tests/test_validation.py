@@ -29,6 +29,16 @@ def test_everything_the_repo_ships_is_valid(monkeypatch, capsys):
     assert main(["schema", "case"]) == 0 and json.loads(capsys.readouterr().out) == Case.model_json_schema()
 
 
+def test_the_guides_example_works(tmp_path):
+    guide = (REPO / "docs/add-a-threat.md").read_text(encoding="utf-8")
+    files = re.findall(r"^`(threats/\S+)`\n\n```\w+\n(.*?)^```", guide, re.M | re.S)
+    assert len(files) == 3
+    for name, text in files:
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text, encoding="utf-8")
+    assert main(["validate", str(tmp_path / "threats")]) == 0
+
+
 def arg(name, value):
     return lambda d: d["authorised"][0]["args"].update({name: value})
 

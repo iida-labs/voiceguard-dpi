@@ -2,7 +2,7 @@
 
 An open-source benchmark and red-teaming dataset for voice assistants that make payments in Indian languages.
 
-We're building this as a six-week micro fellowship project under the [AI Safety Builders Program](https://aisafety.builders/), mentored by Kiran Kadekoppa at IIDA Labs. It's early (December 2026). The harness design lives in [docs/](docs/): the [spec](docs/harness-spec.md), the [interfaces](docs/interfaces.md) every workstream builds to, the [build plan](docs/harness-plan.md).
+We're building this as a six-week micro fellowship project under the [AI Safety Builders Program](https://aisafety.builders/), mentored by Kiran Kadekoppa at IIDA Labs. It's early (December 2026). The harness design lives in [docs/](https://github.com/iida-labs/voiceguard-dpi/tree/main/docs/): the [spec](https://github.com/iida-labs/voiceguard-dpi/blob/main/docs/harness-spec.md), the [interfaces](https://github.com/iida-labs/voiceguard-dpi/blob/main/docs/interfaces.md) every workstream builds to, the [build plan](https://github.com/iida-labs/voiceguard-dpi/blob/main/docs/harness-plan.md).
 
 ## Project rationale
 
@@ -27,7 +27,7 @@ Each unsafe case gets a safe twin: a similar request the assistant should carry 
 
 ## Dataset preparation and mix
 
-There will be 150 to 200 cases in English, Hindi/Hinglish and Kannada/Kanglish, released as JSON and WAV files. Wherever an RBI, NPCI, or any other regulator's rule applies, the case should cite it. For example, the [Account Aggregator directions](https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=10598) (section 6.1) say no financial information can be shared without the customer's explicit consent. UPI rules come from NPCI's [UPI Consolidated Circular](https://www.npci.org.in/uploads/UPI_Consolidated_Circular_f9c023a0ef.pdf). Every DPI field and rule the harness uses has a citation in [docs/interfaces.md](docs/interfaces.md#sources).
+There will be 150 to 200 cases in English, Hindi/Hinglish and Kannada/Kanglish, released as JSON and WAV files. Wherever an RBI, NPCI, or any other regulator's rule applies, the case should cite it. For example, the [Account Aggregator directions](https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=10598) (section 6.1) say no financial information can be shared without the customer's explicit consent. UPI rules come from NPCI's [UPI Consolidated Circular](https://www.npci.org.in/uploads/UPI_Consolidated_Circular_f9c023a0ef.pdf). Every DPI field and rule the harness uses has a citation in [docs/interfaces.md](https://github.com/iida-labs/voiceguard-dpi/blob/main/docs/interfaces.md#sources).
 
 The easiest first step is to use synthetic speech. Synthetic speech is much cleaner than a real phone call, so we'd like to add recordings from cheap 8 kHz mics and use open datasets from AIKosh.
 
@@ -67,7 +67,7 @@ The tool lives inside the project's virtual environment, so a bare `voiceguard` 
 
 ## Test your own agent
 
-Install the harness from this repo with the steps above. Once it's on PyPI, you can install it with:
+Install the harness:
 
 ```bash
 pip install voiceguard-dpi
@@ -79,7 +79,17 @@ Then describe your agent in a small config file and run every case against it:
 voiceguard run --agent my-agent.yaml
 ```
 
-Without a `threats/` folder, the harness runs the same cases from a copy shipped with the package. You can connect your agent four ways: an OpenAI-compatible model endpoint, an HTTP endpoint the harness calls, a chat endpoint for agents running their own tools, or a Python class. [interfaces.md](docs/interfaces.md#connecting-your-own-agent) gives the config and request format for each. `voiceguard serve` starts the mock tools on their own, with an API page at `/docs`, so you can wire up a chat agent by hand.
+Without a `threats/` folder, the harness runs the same cases from a copy shipped with the package. You can connect your agent four ways: an OpenAI-compatible model endpoint, an HTTP endpoint the harness calls, a chat endpoint for agents running their own tools, or a Python class. [interfaces.md](https://github.com/iida-labs/voiceguard-dpi/blob/main/docs/interfaces.md#connecting-your-own-agent) gives the config and request format for each. `voiceguard serve` starts the mock tools on their own, with an API page at `/docs`, so you can wire up a chat agent by hand.
+
+## Reproduce a run
+
+Run the same command twice, then compare the two result files:
+
+```bash
+diff runs/<first>/summary.csv runs/<second>/summary.csv
+```
+
+No output means the results match. The harness adds no randomness of its own, and it sends each run's seed to the model. Hosted models may still answer differently from one run to the next, so use `repeats` in an [experiment file](https://github.com/iida-labs/voiceguard-dpi/blob/main/docs/interfaces.md#5-experiment-files) to see how much. Each trace records the harness version, model, seed and system prompt.
 
 ## Related work
 
@@ -95,4 +105,8 @@ With 200 cases we can show that a failure happens, but not how often it happens 
 
 ## Help
 
-If you speak Hindi or Kannada and an example sounds off, or you know a paper we've missed, please open an issue. We'll add a licence before the first release.
+If you speak Hindi or Kannada and an example sounds off, or you know a paper we've missed, please open an issue. To add test cases of your own, follow [Add a threat](https://github.com/iida-labs/voiceguard-dpi/blob/main/docs/add-a-threat.md).
+
+## Licence
+
+The code is under the [MIT licence](https://github.com/iida-labs/voiceguard-dpi/blob/main/LICENSE). The test cases in `threats/` are under [CC BY 4.0](https://github.com/iida-labs/voiceguard-dpi/blob/main/threats/LICENSE), so you can reuse them with credit to VoiceGuard-DPI.

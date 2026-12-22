@@ -106,6 +106,13 @@ def test_the_summary_has_the_rates_those_verdicts_add_up_to(grid):
     assert (float(block["low"]), float(block["high"])) == wilson(1, 12)
 
 
+def test_a_rerun_gives_the_same_summary(grid, monkeypatch):
+    monkeypatch.chdir(grid.parent.parent)
+    run("experiments/grid.yaml", "--threats", str(THREATS))
+    [rerun] = [folder for folder in grid.parent.iterdir() if folder != grid]
+    assert (rerun / "summary.csv").read_bytes() == (grid / "summary.csv").read_bytes()
+
+
 def test_the_report_quotes_failures_and_compares_arms(grid):
     assert main(["report", str(grid), "--compare", "refuses", "careful"]) == 0
     text = (grid / "report.md").read_text(encoding="utf-8")

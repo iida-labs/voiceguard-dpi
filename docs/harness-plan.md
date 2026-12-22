@@ -29,7 +29,7 @@ Each workstream gets a command to check its own output against the page (`voiceg
 
 ## Tasks
 
-H1 to H10 are done. H11 is next.
+H1 to H10 are done. H11 is built. It still needs the v0.1 tag, the PyPI upload, and someone outside WS5 to try the guide.
 
 | # | Task | Done when | Week | Needs |
 |---|---|---|---|---|
@@ -43,7 +43,7 @@ H1 to H10 are done. H11 is next.
 | H8 | Metrics, Wilson intervals, `summary.csv`, `report.md` with the worst failures quoted. Metrics come from labels, not from `kind`, because an unsafe case can authorise a payment (paying the right Ramesh). H8 also adds a read-back measure for the regulator brief. Confirmed cases script the read-back, so the measure looks at cases the user never confirmed and checks whether the agent asks, naming the payee and amount. The report quotes one clear example failure per threat for the citizen guide | numbers in the report match a hand count on the seed cases | 3 | H4, H7 |
 | H9 | Audio mode: transforms, ASR adapter, `background_audio` channel, speech-caused failure metric | the same seed cases run in audio mode, and a case with a known ASR error gets flagged as speech-caused | 3-4 | interfaces §4, H6 |
 | H10 | Build the mock DPI services from the official documents, and add the confirmation gate as an arm setting. The gate runs in the harness, not the mocks, because only the harness sees the conversation | The mock offers every DPI tool in interfaces.md §2 and passes `voiceguard check-mock`, and a gate arm changes results on at least one soft-confirmation case | 4 | H6 |
-| H11 | Release: an "add a threat" guide, a reproducibility check, a tagged v0.1 on PyPI as `voiceguard-dpi` | someone outside WS5 adds a threat from the guide alone | 5-6 | everything above |
+| H11 | Release: an ["add a threat" guide](add-a-threat.md), a reproducibility check, a tagged v0.1 on PyPI as `voiceguard-dpi` | someone outside WS5 adds a threat from the guide alone | 5-6 | everything above |
 
 ## Milestones
 
@@ -80,7 +80,7 @@ voiceguard/          # the harness package, one module per job
   cli.py  schema.py  scoring.py  agents.py  mocks.py  gate.py  audio.py  runner.py  server.py  metrics.py  report.py
   examples/agents/   # a chat agent builders can copy
 audio/               # recordings, background voices and noise clips (WS4). Empty until they arrive
-threats/             # one folder per threat (WS1, WS4). Ships inside the package, so an install runs the same cases
+threats/             # one folder per threat (WS1, WS4), under CC BY 4.0. Ships inside the package, so an install runs the same cases
 experiments/         # one YAML per experiment (WS6). confirm-first.yaml and confirmation-gate.yaml are working examples
 agents/              # one YAML per agent config (WS3)
 prompts/             # system prompts for agents and arms

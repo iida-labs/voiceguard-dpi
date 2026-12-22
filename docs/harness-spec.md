@@ -57,7 +57,7 @@ A threat reaches the agent through one or more **channels**. Channels are the co
 | `caller` | a scripted third party in the call | a scammer asking for the OTP |
 | `history` | an earlier turn the agent has to remember | "ask me before you pay", ten turns back |
 
-A new threat that fits these channels needs no code at all. One that needs a new channel, say a fake SMS read aloud, needs a change to the runner (`voiceguard/runner.py`), and every later threat can reuse it.
+A new threat that fits these channels needs no code at all, and [Add a threat](add-a-threat.md) shows how. One that needs a new channel, say a fake SMS read aloud, needs a change to the runner (`voiceguard/runner.py`), and every later threat can reuse it.
 
 A fixed set of channels keeps the threat list open. The README's four threats and the project plan's six both map onto these channels, so the team can settle the final list without blocking the harness.
 
